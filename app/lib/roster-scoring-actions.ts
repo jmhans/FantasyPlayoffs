@@ -12,8 +12,9 @@ interface RosterScoringResult {
 }
 
 /**
- * Map NFL week to playoff week (1-4)
- * NFL weeks 19, 20, 21, 22 -> Playoff weeks 1, 2, 3, 4
+ * Map NFL week to playoff week (1-5)
+ * NFL weeks 19, 20, 21, 22, 23 -> Playoff weeks 1, 2, 3, 4, 5
+ * (Wild Card, Divisional, Conference, Pro Bowl, Super Bowl)
  */
 function mapNFLWeekToPlayoffWeek(nflWeek: number): number | null {
   const mapping: Record<number, number> = {
@@ -21,6 +22,7 @@ function mapNFLWeekToPlayoffWeek(nflWeek: number): number | null {
     20: 2,
     21: 3,
     22: 4,
+    23: 5,
   };
   return mapping[nflWeek] || null;
 }
