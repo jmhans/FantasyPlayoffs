@@ -73,13 +73,13 @@ export const rosterEntries = fantasyPlayoffsSchema.table('roster_entries', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-// Weekly scores table (4 weeks of playoffs)
+// Weekly scores table (5 weeks: Wild Card, Divisional, Conference, Pro Bowl, Super Bowl)
 export const weeklyScores = fantasyPlayoffsSchema.table('weekly_scores', {
   id: serial('id').primaryKey(),
   rosterEntryId: integer('roster_entry_id')
     .notNull()
     .references(() => rosterEntries.id, { onDelete: 'cascade' }),
-  week: integer('week').notNull(), // 1-4 for playoff weeks
+  week: integer('week').notNull(), // 1-5 for playoff weeks
   points: real('points').notNull().default(0),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });

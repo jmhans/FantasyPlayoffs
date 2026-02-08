@@ -116,7 +116,7 @@ export default function RosterPage() {
                     Week 3
                   </th>
                   <th scope="col" className="px-3 py-5 font-medium text-center">
-                    Week 4
+                    Week 5 (SB)
                   </th>
                   <th scope="col" className="px-3 py-5 font-medium text-right">
                     Total
@@ -148,7 +148,7 @@ export default function RosterPage() {
                       {entry.weeklyScores[3] || 0}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-center">
-                      {entry.weeklyScores[4] || 0}
+                      {entry.weeklyScores[5] || 0}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-right font-bold">
                       {entry.totalPoints}
@@ -195,8 +195,8 @@ export default function RosterPage() {
                       <p className="font-medium text-gray-900 dark:text-white">{entry.weeklyScores[3] || 0}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">Week 4</p>
-                      <p className="font-medium text-gray-900 dark:text-white">{entry.weeklyScores[4] || 0}</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">Week 5 (SB)</p>
+                      <p className="font-medium text-gray-900 dark:text-white">{entry.weeklyScores[5] || 0}</p>
                     </div>
                   </div>
                   <div className="border-t dark:border-gray-600 pt-2 text-right">
