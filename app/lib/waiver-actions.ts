@@ -90,7 +90,8 @@ export async function getLeagueActivity(leagueId: number) {
   const dropped = alias(players, 'dropped');
 
   const weeks = await db.select().from(leagueWeeks).where(eq(leagueWeeks.leagueId, leagueId)).orderBy(leagueWeeks.week);
-  const ids = [...new Set(weeks.flatMap((w) => [...(w.scores ?? []).map((s) => s.participantId), ...(w.note?.startsWith('tie:') ? w.note.slice(4).split(',').map(Number) : [])]))];
+  const listed = (note: string | null, prefix: string) => (note?.startsWith(prefix) ? note.slice(prefix.length).split(',').map(Number) : []);
+  const ids = [...new Set(weeks.flatMap((w) => [...(w.scores ?? []).map((s) => s.participantId), ...listed(w.note, 'tie:'), ...listed(w.note, 'champion:')]))];
   const names = ids.length
     ? await db
         .select({ id: participants.id, name: participants.name, teamName: leagueMembers.teamName })
@@ -127,7 +128,8 @@ export async function getLeagueActivity(leagueId: number) {
       week: w.week,
       label: WEEK_LABEL[w.week] ?? `Week ${w.week}`,
       eliminated: w.eliminatedParticipantId ? nameOf.get(w.eliminatedParticipantId) ?? '?' : null,
-      tiedTeams: w.note?.startsWith('tie:') ? w.note.slice(4).split(',').map((id) => ({ participantId: Number(id), name: nameOf.get(Number(id)) ?? '?' })) : [],
+      tiedTeams: listed(w.note, 'tie:').map((id) => ({ participantId: id, name: nameOf.get(id) ?? '?' })),
+      champions: listed(w.note, 'champion:').map((id) => nameOf.get(id) ?? '?'),
       scores: (w.scores ?? []).map((s) => ({ ...s, name: nameOf.get(s.participantId) ?? '?' })).sort((a, b) => b.points - a.points),
     })),
     moves: moves.map((m) => ({ ...m, team: m.team || m.participant })),

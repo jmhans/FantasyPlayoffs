@@ -4,9 +4,9 @@
  * commissioner decides). Its players go on waivers until the league's waiver deadline.
  */
 import { db } from '@/app/lib/db';
-import { leagues, leagueMembers, leagueWeeks, lineups, rosterEntries, seasons, transactions, waiverPlayers, participants, type League } from '@/app/lib/db/schema';
-import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
-import { PLAYOFF_WEEKS, WEEK_LABEL, nextZoned, zonedParts } from '@/app/lib/knockout/rules';
+import { leagues, leagueMembers, leagueWeeks, lineups, nflGames, players, rosterEntries, seasons, transactions, waiverPlayers, participants, type League } from '@/app/lib/db/schema';
+import { and, eq, gt, inArray, isNull, min } from 'drizzle-orm';
+import { PLAYOFF_WEEKS, WEEK_LABEL, eligiblePositions, nextZoned, zonedParts } from '@/app/lib/knockout/rules';
 import { weekFinishedAfter, currentPlayoffWeek } from '@/app/lib/knockout/schedule';
 import { ensureLineup, knockoutScores } from '@/app/lib/knockout/lineup';
 import { syncWeeklyActuals } from '@/app/lib/actuals-actions';
@@ -26,10 +26,33 @@ export function cutTime(lastKickoff: Date) {
   return nextWeekdayAt(lastKickoff, CUT_DOW, CUT_TIME);
 }
 
-/** When newly released players clear waivers: the league's waiver deadline (default Wed 19:00 CT). */
-export function waiverClearTime(league: League, from = new Date()) {
+/** The playoff week after `week` (Conference → Super Bowl skips the Pro Bowl week), or null. */
+export function nextPlayoffWeek(week: number): number | null {
+  const i = PLAYOFF_WEEKS.indexOf(week);
+  return i >= 0 && i < PLAYOFF_WEEKS.length - 1 ? PLAYOFF_WEEKS[i + 1] : null;
+}
+
+async function firstKickoff(season: number, week: number): Promise<Date | null> {
+  const [row] = await db.select({ first: min(nflGames.kickoff) }).from(nflGames).where(and(eq(nflGames.season, season), eq(nflGames.week, week)));
+  return row?.first ? new Date(row.first) : null;
+}
+
+/**
+ * When players released after `week` clear waivers: the last waiver deadline (default Wed 19:00 CT)
+ * before the next round's first kickoff. Usually that's the next day; in the two-week gap before
+ * the Super Bowl it's the Wednesday before the Super Bowl, so nothing processes in the off week.
+ */
+export async function waiverClearTime(league: League, week: number, from = new Date()) {
   const d = league.settings?.waiverDeadline ?? { dow: 3, time: '19:00', tz: 'America/Chicago' };
-  return nextWeekdayAt(from, d.dow, d.time, d.tz);
+  let clears = nextWeekdayAt(from, d.dow, d.time, d.tz);
+  const next = nextPlayoffWeek(week);
+  const kickoff = next ? await firstKickoff(league.seasonYear, next) : null;
+  if (kickoff) {
+    for (let later = nextWeekdayAt(clears, d.dow, d.time, d.tz); later < kickoff; later = nextWeekdayAt(later, d.dow, d.time, d.tz)) {
+      clears = later;
+    }
+  }
+  return clears;
 }
 
 async function aliveMembers(leagueId: number) {
@@ -65,10 +88,30 @@ export async function eliminateTeam(league: League, participantId: number, week:
     .delete(lineups)
     .where(and(eq(lineups.leagueId, league.id), eq(lineups.participantId, participantId), gt(lineups.week, week)));
 
-  const isLastWeek = week === PLAYOFF_WEEKS[PLAYOFF_WEEKS.length - 1];
-  if (!isLastWeek) {
-    const clearsAt = waiverClearTime(league);
+  const next = nextPlayoffWeek(week);
+  if (next) {
+    const clearsAt = await waiverClearTime(league, week);
     const ids = released.map((r) => r.playerId).filter((id): id is number => id !== null);
+    // Before the Super Bowl's two-week gap, every unrostered player on the two Super Bowl teams
+    // goes on waivers too, so nobody can grab them first-come-first-served during the off week.
+    if (next - week > 1) {
+      const games = await db.select({ home: nflGames.homeTeam, away: nflGames.awayTeam }).from(nflGames)
+        .where(and(eq(nflGames.season, league.seasonYear), eq(nflGames.week, next)));
+      const teams = games.flatMap((g) => [g.home, g.away]).filter((t) => t && t !== 'TBD');
+      if (teams.length) {
+        const rostered = await db
+          .select({ playerId: rosterEntries.playerId })
+          .from(rosterEntries)
+          .innerJoin(seasons, eq(rosterEntries.seasonId, seasons.id))
+          .where(eq(seasons.leagueId, league.id));
+        const onRoster = new Set(rostered.map((r) => r.playerId));
+        const pool = await db
+          .select({ id: players.id })
+          .from(players)
+          .where(and(inArray(players.team, teams), eq(players.isDraftEligible, true), inArray(players.position, eligiblePositions(league.settings))));
+        for (const p of pool) if (!onRoster.has(p.id) && !ids.includes(p.id)) ids.push(p.id);
+      }
+    }
     if (ids.length) {
       await db
         .insert(waiverPlayers)
@@ -103,9 +146,21 @@ export async function finalizeWeek(league: League, week: number) {
     seasonTotal: Math.round(PLAYOFF_WEEKS.filter((w) => w <= week).reduce((a, w) => a + (s.weeks[w] ?? 0), 0) * 100) / 100,
   }));
 
+  const isFinal = week === PLAYOFF_WEEKS[PLAYOFF_WEEKS.length - 1];
   let eliminated: number | null = null;
   let note: string | null = null;
-  if (table.length > 1) {
+  if (isFinal) {
+    // Super Bowl week: nobody is cut; the highest score wins (tie: higher season total, else co-champions)
+    if (table.length > 0) {
+      const high = Math.max(...table.map((t) => t.points));
+      let top = table.filter((t) => t.points === high);
+      if (top.length > 1) {
+        const highTotal = Math.max(...top.map((t) => t.seasonTotal));
+        top = top.filter((t) => t.seasonTotal === highTotal);
+      }
+      note = `champion:${top.map((t) => t.participantId).join(',')}`;
+    }
+  } else if (table.length > 1) {
     const low = Math.min(...table.map((t) => t.points));
     let tied = table.filter((t) => t.points === low);
     if (tied.length > 1) {
@@ -122,10 +177,10 @@ export async function finalizeWeek(league: League, week: number) {
   await db.update(leagueWeeks).set({ scores: table, eliminatedParticipantId: eliminated, note }).where(eq(leagueWeeks.id, claimed[0].id));
   if (eliminated !== null) await eliminateTeam(league, eliminated, week);
 
-  if (week === PLAYOFF_WEEKS[PLAYOFF_WEEKS.length - 1]) {
+  if (isFinal) {
     await db.update(leagues).set({ status: 'complete' }).where(eq(leagues.id, league.id));
   }
-  return { week, eliminated, tie: note !== null };
+  return { week, eliminated, tie: !!note?.startsWith('tie:'), champions: note?.startsWith('champion:') ? note.slice(9).split(',').map(Number) : [] };
 }
 
 /** Commissioner breaks a tie the rules couldn't: cut one of the tied teams. */

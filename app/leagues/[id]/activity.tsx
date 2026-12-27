@@ -29,6 +29,9 @@ export function KnockoutActivity({ leagueId }: { leagueId: number }) {
         {[...data.weeks].reverse().map((w) => (
           <div key={w.week} className="rounded-md border border-gray-100 dark:border-gray-700 p-3">
             <p className="font-medium text-gray-900 dark:text-white">{w.label}</p>
+            {w.champions.length > 0 && (
+              <p className="text-sm font-semibold text-green-700">🏆 {w.champions.length > 1 ? 'Co-champions' : 'Champion'}: {w.champions.join(' & ')}</p>
+            )}
             {w.eliminated && <p className="text-sm text-red-700">Cut: {w.eliminated}</p>}
             {!w.eliminated && w.tiedTeams.length > 0 && (
               <div className="mt-1 text-sm text-amber-800">

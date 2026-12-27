@@ -15,6 +15,7 @@ interface Participant {
   auth0Id: string | null;
   eliminatedWeek: number | null;
   totalPoints: number;
+  champion?: boolean;
 }
 
 type LeagueOption = { id: number; name: string; seasonYear: number; type: string };
@@ -256,6 +257,7 @@ export default function Home() {
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">
                       {participant.participantName}
+                      {participant.champion && <span className="ml-2" title="Champion">🏆</span>}
                       {participant.eliminatedWeek && (
                         <span className="ml-2 inline-flex items-center rounded-full bg-gray-200 dark:bg-gray-600 px-2 py-0.5 text-xs font-medium text-gray-700 dark:text-gray-200">
                           Out wk {participant.eliminatedWeek}

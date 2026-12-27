@@ -1,7 +1,7 @@
 'use server';
 
 import { db } from './db';
-import { participants, rosterEntries, weeklyScores, seasons, leagueMembers, leagues } from './db/schema';
+import { participants, rosterEntries, weeklyScores, seasons, leagueMembers, leagues, leagueWeeks } from './db/schema';
 import { knockoutScores } from './knockout/lineup';
 import { and, eq, sql } from 'drizzle-orm';
 import { currentUser } from './require-auth';
@@ -125,6 +125,12 @@ async function knockoutStandings(league: typeof leagues.$inferSelect) {
     .innerJoin(participants, eq(leagueMembers.participantId, participants.id))
     .where(eq(leagueMembers.leagueId, league.id));
   const byId = new Map(names.map((n) => [n.participantId, n]));
+  // Super Bowl week decides the champion; list champions first once the season is complete
+  const [finalWeek] = await db
+    .select({ note: leagueWeeks.note })
+    .from(leagueWeeks)
+    .where(and(eq(leagueWeeks.leagueId, league.id), eq(leagueWeeks.week, 23)));
+  const champions = finalWeek?.note?.startsWith('champion:') ? finalWeek.note.slice(9).split(',').map(Number) : [];
   return scores
     .map((s) => ({
       participantId: s.participantId,
@@ -134,7 +140,14 @@ async function knockoutStandings(league: typeof leagues.$inferSelect) {
       totalPoints: s.total,
       weeks: s.weeks,
     }))
-    .sort((a, b) => (b.eliminatedWeek ?? 99) - (a.eliminatedWeek ?? 99) || b.totalPoints - a.totalPoints);
+    .map((row) => ({ ...row, champion: champions.includes(row.participantId) }))
+    .sort(
+      (a, b) =>
+        Number(b.champion) - Number(a.champion) ||
+        (b.eliminatedWeek ?? 99) - (a.eliminatedWeek ?? 99) ||
+        (champions.length ? (b.weeks[23] ?? 0) - (a.weeks[23] ?? 0) : 0) ||
+        b.totalPoints - a.totalPoints,
+    );
 }
 
 // Standings for one league: each member's playoff points (NFL weeks 19-23) from their roster in that league
