@@ -50,13 +50,14 @@ export default function AddPlayerPage() {
     setAddingPlayerId(playerId);
     setError(null);
     
-    const result = await addPlayerToRoster(participantId, playerId);
+    const leagueParam = parseInt(new URLSearchParams(window.location.search).get('league') ?? '');
+    const result = await addPlayerToRoster(participantId, playerId, Number.isNaN(leagueParam) ? undefined : leagueParam);
     
     if (result.error) {
       setError(result.error);
       setAddingPlayerId(null);
     } else {
-      router.push(`/roster/${participantId}`);
+      router.push(`/roster/${participantId}${window.location.search}`);
     }
   }
 

@@ -4,7 +4,8 @@ A Fantasy Football Playoff Challenge application built with Next.js 15, PostgreS
 
 ## Features
 
-- **Participant Dashboard**: View all participants and their standings
+- **Leagues**: each competition is a league with a type — **Classic** (draft once, most points wins) or **Knockout** (slow draft with a pick clock; lowest weekly score is cut; FAAB waivers). See [Leagues](#leagues).
+- **Standings**: per league, with a league picker on the home page
 - **Roster Management**: View detailed rosters with weekly scoring (4-week playoff period)
 - **Auth0 Authentication**: Secure user authentication
 - **Responsive Design**: Mobile-first design with Tailwind CSS
@@ -40,10 +41,10 @@ Create a `.env.local` file based on `.env.example` and fill in your credentials:
 cp .env.example .env.local
 ```
 
-4. Set up the database:
+4. Set up the database (the dev database in `.env.local`):
 
 ```bash
-npm run db:push
+npm run db:migrate
 ```
 
 5. Run the development server:
@@ -58,7 +59,11 @@ Open [http://localhost:3000](http://localhost:3000) to see the application.
 
 The application uses the following main tables:
 
-- **participants**: Users/participants in the playoff challenge
+- **leagues**: one per competition — name, season year, type (`classic` | `knockout`), status (`open` → `locked` → `drafting` → `in_season` → `complete`), commissioner, settings (draft rounds; knockout pick clock, waiver budget and deadline)
+- **league_members**: a participant's team in a league (team name; knockout elimination week and waiver budget)
+- **participants**: one per login (created the first time someone joins a league)
+- **seasons**: a participant's roster in one league (`league_id`; `year` is kept for the scoring queries)
+- **drafts / draft_order / draft_picks**: one snake draft per league
 - **roster_entries**: Player entries for each participant's roster
 - **weekly_scores**: Weekly scoring data (weeks 1-4) for each roster entry
 - **season_config**: Configuration for the current playoff season
@@ -69,18 +74,26 @@ The application uses the following main tables:
 - `npm run build` - Build for production
 - `npm run start` - Start production server
 - `npm run lint` - Run ESLint
-- `npm run db:generate` - Generate database migrations
-- `npm run db:push` - Push schema changes to database
+- `npm run db:generate` - Generate a migration from schema changes (then make it safe to re-run: `IF NOT EXISTS`, `DO $$ … EXCEPTION WHEN duplicate_object`)
+- `npm run db:migrate` - Apply migrations to the dev database in `.env.local` (refuses the production host)
 - `npm run db:studio` - Open Drizzle Studio
 
-## Deployment
+## Leagues
 
-This project is configured for deployment on Vercel:
+1. A site admin (`fpf_admin` role) opens **Leagues → Create league**, picks a name, season and type, and sets the draft rounds (Knockout also: pick clock, waiver budget, waiver day/time — default 2 h, $100, Wednesday 7:00 pm CT). The creator is the commissioner.
+2. The league is open: any logged-in user joins from its page with a team name. Members can leave while it's open.
+3. The commissioner closes signups, then **Start draft** — random order of the members, snake rounds. Knockout drafts show a pick clock. The commissioner can pick for any team, restart or delete the draft until the season starts.
+4. When the last pick is made the league moves to *in season*; standings are on the home page (`/?league=<id>`).
 
-1. Push your code to GitHub
-2. Import the project in Vercel
-3. Configure environment variables in Vercel dashboard
-4. Deploy!
+Still to build for Knockout: enforcing the pick clock (auto-skip/autopick), weekly elimination, waiver claims and processing, roster position slots.
+
+## Deployment and migrations
+
+Vercel builds run `scripts/migrate.ts --vercel-build`, which applies migrations **only on Production deploys** (a merge to `main`). Preview builds and local runs never touch production. Locally, `npm run db:migrate` targets the dev database only.
+
+Migration history is in `fantasy_playoffs.__drizzle_migrations` — not `drizzle.__drizzle_migrations`, which belongs to another app on the same Neon databases. The first run records 0000–0008 as already applied (they predate this table).
+
+No local script reaches production. When you need fresh data locally, reset the dev branch from production in Neon. (`scripts/migrate-prod.ts`, `copy-players-to-prod.ts` and `copy-prod-to-dev.ts` are retired; `POSTGRES_URL_PROD` can come out of `.env.local`.)
 
 ## Tech Stack
 

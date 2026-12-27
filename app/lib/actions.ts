@@ -1,8 +1,8 @@
 'use server';
 
 import { db } from './db';
-import { participants, rosterEntries, weeklyScores } from './db/schema';
-import { eq, sql } from 'drizzle-orm';
+import { participants, rosterEntries, weeklyScores, seasons, leagueMembers } from './db/schema';
+import { and, eq, sql } from 'drizzle-orm';
 
 // Participant actions
 export async function getParticipants() {
@@ -60,7 +60,7 @@ function mapNFLWeekToPlayoffWeek(nflWeek: number): number | null {
 }
 
 // Get complete roster with scores for a participant
-export async function getRosterWithScores(participantId: number) {
+export async function getRosterWithScores(participantId: number, leagueId?: number) {
   try {
     const roster = await db
       .select({
@@ -72,8 +72,13 @@ export async function getRosterWithScores(participantId: number) {
         points: weeklyScores.points,
       })
       .from(rosterEntries)
+      .innerJoin(seasons, eq(rosterEntries.seasonId, seasons.id))
       .leftJoin(weeklyScores, eq(rosterEntries.id, weeklyScores.rosterEntryId))
-      .where(eq(rosterEntries.participantId, participantId));
+      .where(
+        leagueId
+          ? and(eq(rosterEntries.participantId, participantId), eq(seasons.leagueId, leagueId))
+          : eq(rosterEntries.participantId, participantId),
+      );
 
     // Organize data by roster entry with weekly scores
     const rosterMap = new Map();
@@ -109,32 +114,29 @@ export async function getRosterWithScores(participantId: number) {
   }
 }
 
-// Get participant standings
-export async function getStandings() {
+// Standings for one league: each member's playoff points (NFL weeks 19-23) from their roster in that league
+export async function getStandings(leagueId: number) {
   try {
-    console.log('[getStandings] Starting query...');
+    const totalPoints = sql<number>`COALESCE(SUM(CASE WHEN ${weeklyScores.week} >= 19 AND ${weeklyScores.week} <= 23 THEN ${weeklyScores.points} ELSE 0 END), 0)`;
     const result = await db
       .select({
         participantId: participants.id,
-        participantName: participants.name,
+        participantName: sql<string>`COALESCE(${leagueMembers.teamName}, ${participants.name})`,
         auth0Id: participants.auth0Id,
-        // Only sum playoff weeks (NFL weeks 19-23)
-        totalPoints: sql<number>`COALESCE(SUM(CASE WHEN ${weeklyScores.week} >= 19 AND ${weeklyScores.week} <= 23 THEN ${weeklyScores.points} ELSE 0 END), 0)`,
+        eliminatedWeek: leagueMembers.eliminatedWeek,
+        totalPoints,
       })
-      .from(participants)
-      .leftJoin(rosterEntries, eq(participants.id, rosterEntries.participantId))
+      .from(leagueMembers)
+      .innerJoin(participants, eq(leagueMembers.participantId, participants.id))
+      .leftJoin(seasons, and(eq(seasons.participantId, participants.id), eq(seasons.leagueId, leagueId)))
+      .leftJoin(rosterEntries, eq(rosterEntries.seasonId, seasons.id))
       .leftJoin(weeklyScores, eq(rosterEntries.id, weeklyScores.rosterEntryId))
-      .groupBy(participants.id, participants.name, participants.auth0Id)
-      .orderBy(sql`COALESCE(SUM(${weeklyScores.points}), 0) DESC`);
+      .where(eq(leagueMembers.leagueId, leagueId))
+      .groupBy(participants.id, participants.name, participants.auth0Id, leagueMembers.teamName, leagueMembers.eliminatedWeek)
+      .orderBy(sql`${totalPoints} DESC`);
 
-    console.log('[getStandings] Found', result.length, 'participants');
-    console.log('[getStandings] Sample:', result.slice(0, 2));
-
-    // Convert totalPoints to number (it comes as string from SQL aggregate)
-    return result.map(row => ({
-      ...row,
-      totalPoints: Number(row.totalPoints) || 0,
-    }));
+    // totalPoints comes back from the SQL aggregate as a string
+    return result.map((row) => ({ ...row, totalPoints: Number(row.totalPoints) || 0 }));
   } catch (error) {
     console.error('Failed to fetch standings:', error);
     throw new Error('Failed to fetch standings');

@@ -1,44 +1,14 @@
 'use server';
 
 import { db } from '@/app/lib/db';
-import { rosterEntries, players, seasons } from '@/app/lib/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { rosterEntries, players, leagues } from '@/app/lib/db/schema';
+import { getOrCreateLeagueSeason, latestLeagueForParticipant } from '@/app/lib/league-season';
+import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { getSession } from '@auth0/nextjs-auth0';
 import { isAdmin } from '@/app/lib/auth-utils';
 
-/**
- * Get or create a season for a participant
- */
-async function getOrCreateSeason(participantId: number, year: number) {
-  // Check if season exists
-  const existingSeason = await db
-    .select()
-    .from(seasons)
-    .where(and(
-      eq(seasons.participantId, participantId),
-      eq(seasons.year, year)
-    ))
-    .limit(1);
-  
-  if (existingSeason.length > 0) {
-    return existingSeason[0].id;
-  }
-  
-  // Create new season
-  const newSeason = await db
-    .insert(seasons)
-    .values({
-      participantId,
-      year,
-      isActive: true,
-    })
-    .returning();
-  
-  return newSeason[0].id;
-}
-
-export async function addPlayerToRoster(participantId: number, playerId: number) {
+export async function addPlayerToRoster(participantId: number, playerId: number, leagueId?: number) {
   try {
     // Check if user is admin
     const session = await getSession();
@@ -46,10 +16,14 @@ export async function addPlayerToRoster(participantId: number, playerId: number)
       return { error: 'Unauthorized: Admin access required' };
     }
 
-    const currentYear = new Date().getFullYear();
-    
-    // Get or create season
-    const seasonId = await getOrCreateSeason(participantId, currentYear);
+    // The roster belongs to a league: the one given, else the participant's newest league
+    const league = leagueId
+      ? (await db.select({ id: leagues.id, seasonYear: leagues.seasonYear }).from(leagues).where(eq(leagues.id, leagueId)).limit(1))[0]
+      : await latestLeagueForParticipant(participantId);
+    if (!league) {
+      return { error: 'This participant is not in a league yet' };
+    }
+    const seasonId = await getOrCreateLeagueSeason(participantId, league.id, league.seasonYear);
     
     // Get player details
     const player = await db

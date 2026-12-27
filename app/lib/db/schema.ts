@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, boolean, pgSchema, json, real } from 'drizzle-orm/pg-core';
+import { text, serial, integer, timestamp, boolean, pgSchema, json, real, unique } from 'drizzle-orm/pg-core';
 
 // Create a dedicated schema for FantasyPlayoffs
 export const fantasyPlayoffsSchema = pgSchema('fantasy_playoffs');
@@ -45,12 +45,54 @@ export const participants = fantasyPlayoffsSchema.table('participants', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-// Seasons table - tracks which participants are active in which season
+// Leagues - one per competition (e.g. "2025 Playoffs", "2026 Knockout")
+export const LEAGUE_TYPES = ['classic', 'knockout'] as const;
+export type LeagueType = (typeof LEAGUE_TYPES)[number];
+export const LEAGUE_STATUSES = ['open', 'locked', 'drafting', 'in_season', 'complete'] as const;
+export type LeagueStatus = (typeof LEAGUE_STATUSES)[number];
+
+export type LeagueSettings = {
+  totalRounds?: number; // draft rounds (until roster slots are defined)
+  // Knockout only
+  pickHours?: number; // slow-draft clock per pick
+  waiverBudget?: number; // FAAB dollars per team
+  waiverDeadline?: { dow: number; time: string; tz: string }; // dow 0=Sun; default Wed 19:00 America/Chicago
+  rosterSlots?: Record<string, number> | null; // null until roster positions are decided
+};
+
+export const leagues = fantasyPlayoffsSchema.table('leagues', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  seasonYear: integer('season_year').notNull(),
+  type: text('type').$type<LeagueType>().notNull().default('classic'),
+  status: text('status').$type<LeagueStatus>().notNull().default('open'),
+  commissionerAuth0Id: text('commissioner_auth0_id'),
+  settings: json('settings').$type<LeagueSettings>().notNull().default({}),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// League members - a participant's team in one league
+export const leagueMembers = fantasyPlayoffsSchema.table('league_members', {
+  id: serial('id').primaryKey(),
+  leagueId: integer('league_id')
+    .notNull()
+    .references(() => leagues.id, { onDelete: 'cascade' }),
+  participantId: integer('participant_id')
+    .notNull()
+    .references(() => participants.id, { onDelete: 'cascade' }),
+  teamName: text('team_name'),
+  eliminatedWeek: integer('eliminated_week'), // knockout: playoff week the team was cut
+  waiverBudgetRemaining: integer('waiver_budget_remaining'), // knockout: FAAB left
+  joinedAt: timestamp('joined_at').defaultNow().notNull(),
+}, (t) => [unique('league_members_league_participant').on(t.leagueId, t.participantId)]);
+
+// Seasons table - a participant's roster container in one league (year kept for the scoring queries)
 export const seasons = fantasyPlayoffsSchema.table('seasons', {
   id: serial('id').primaryKey(),
   participantId: integer('participant_id')
     .notNull()
     .references(() => participants.id, { onDelete: 'cascade' }),
+  leagueId: integer('league_id').references(() => leagues.id, { onDelete: 'cascade' }),
   year: integer('year').notNull(),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -97,11 +139,13 @@ export const seasonConfig = fantasyPlayoffsSchema.table('season_config', {
 // Draft configuration and state
 export const drafts = fantasyPlayoffsSchema.table('drafts', {
   id: serial('id').primaryKey(),
+  leagueId: integer('league_id').references(() => leagues.id, { onDelete: 'cascade' }),
   seasonYear: integer('season_year').notNull(),
   totalRounds: integer('total_rounds').notNull(),
   currentRound: integer('current_round').notNull().default(1),
   currentPick: integer('current_pick').notNull().default(1),
   isComplete: boolean('is_complete').notNull().default(false),
+  pickDeadline: timestamp('pick_deadline'), // knockout slow draft: when the current pick's clock runs out
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
@@ -135,6 +179,9 @@ export const draftPicks = fantasyPlayoffsSchema.table('draft_picks', {
   pickNumber: integer('pick_number').notNull(), // Overall pick number
   pickedAt: timestamp('picked_at').defaultNow().notNull(),
 });
+
+export type League = typeof leagues.$inferSelect;
+export type LeagueMember = typeof leagueMembers.$inferSelect;
 
 export type Participant = typeof participants.$inferSelect;
 export type NewParticipant = typeof participants.$inferInsert;

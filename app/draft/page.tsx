@@ -7,7 +7,7 @@ import { lusitana } from '@/app/ui/fonts';
 import HomeButton from '@/app/ui/home-button';
 import { getCurrentDraft, getDraftPicks, makeDraftPick, getCurrentPicker } from '@/app/lib/draft-actions';
 import { searchPlayers } from '@/app/lib/player-actions';
-import { isAdmin } from '@/app/lib/auth-utils';
+import { getLeague, getDefaultLeagueId } from '@/app/lib/league-actions';
 
 export default function DraftBoardPage() {
   const { user } = useUser();
@@ -24,29 +24,45 @@ export default function DraftBoardPage() {
   const [error, setError] = useState<string | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   
-  // Calculate NFL season year (Jan-Jul uses previous year)
-  const now = new Date();
-  const currentYear = now.getMonth() < 8 ? now.getFullYear() - 1 : now.getFullYear();
+  // Which league's draft: ?league=<id>, else the default league
+  const [leagueId, setLeagueId] = useState<number | null>(null);
+  // The commissioner (or a site admin) can pick for any team
+  const [userIsAdmin, setUserIsAdmin] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
 
-  const userIsAdmin = isAdmin(user);
-
-  // Debug: Log user and admin status
   useEffect(() => {
-    if (user) {
-      console.log('User object:', user);
-      console.log('User roles:', user['https://fantasyplayofffootball.vercel.app/roles']);
-      console.log('Is admin?', userIsAdmin);
-    }
-  }, [user, userIsAdmin]);
+    (async () => {
+      const fromUrl = parseInt(new URLSearchParams(window.location.search).get('league') ?? '');
+      const id = Number.isNaN(fromUrl) ? await getDefaultLeagueId() : fromUrl;
+      if (!id) {
+        setError('No league found.');
+        setLoading(false);
+        return;
+      }
+      setLeagueId(id);
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!leagueId) return;
+    getLeague(leagueId).then((d) => setUserIsAdmin(!!d?.viewer.canManage));
+  }, [leagueId, user]);
+
+  // Tick once a second for the pick clock
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   // Track picks length to only re-filter when it actually changes
   const [lastPicksCount, setLastPicksCount] = useState(0);
 
   const loadDraftData = useCallback(async (silent = false) => {
+    if (!leagueId) return null;
     if (!silent) setLoading(true);
     
     try {
-      const draftData = await getCurrentDraft(currentYear);
+      const draftData = await getCurrentDraft(leagueId);
       
       if (!draftData) {
         setError('No active draft found. Contact admin to create a draft.');
@@ -69,12 +85,12 @@ export default function DraftBoardPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [currentYear]);
+  }, [leagueId]);
 
   const loadPlayers = useCallback(async (draftedPicks?: any[], silent = false) => {
     if (!silent) setSearching(true);
     try {
-      const data = await searchPlayers(searchQuery);
+      const data = await searchPlayers(searchQuery, draft?.seasonYear);
       
       // Use passed picks or state picks
       const picksToUse = draftedPicks || picks;
@@ -89,7 +105,7 @@ export default function DraftBoardPage() {
     } finally {
       if (!silent) setSearching(false);
     }
-  }, [searchQuery, picks]);
+  }, [searchQuery, picks, draft?.seasonYear]);
 
   useEffect(() => {
     loadDraftData();
@@ -221,7 +237,7 @@ export default function DraftBoardPage() {
         <div className="flex items-center justify-between w-full">
           <h1 className={`${lusitana.className} text-white text-2xl md:text-4xl`}>
             <span className="md:hidden">Draft - Rd {Math.min(draft.currentRound, draft.totalRounds)}</span>
-            <span className="hidden md:inline">Draft Board - Round {Math.min(draft.currentRound, draft.totalRounds)}/{draft.totalRounds}</span>
+            <span className="hidden md:inline">{draft.league?.name ?? 'Draft Board'} - Round {Math.min(draft.currentRound, draft.totalRounds)}/{draft.totalRounds}</span>
           </h1>
           <HomeButton />
         </div>
@@ -251,6 +267,18 @@ export default function DraftBoardPage() {
                   <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
                     Pick {draft.currentPick} of {draft.draftOrder?.length || 0}
                   </p>
+                  {draft.pickDeadline && (
+                    <p className="text-sm text-gray-700 dark:text-gray-200 mt-1">
+                      {(() => {
+                        const ms = new Date(draft.pickDeadline).getTime() - now;
+                        if (ms <= 0) return <span className="font-semibold text-red-600">Pick clock expired</span>;
+                        const h = Math.floor(ms / 3600000);
+                        const m = Math.floor((ms % 3600000) / 60000);
+                        const sec = Math.floor((ms % 60000) / 1000);
+                        return <>⏱ {h}h {String(m).padStart(2, '0')}m {String(sec).padStart(2, '0')}s left (until {new Date(draft.pickDeadline).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })})</>;
+                      })()}
+                    </p>
+                  )}
                   {isMyTurn && (
                     <p className="text-sm font-semibold text-green-600 mt-2">
                       🎯 YOUR TURN!
@@ -261,7 +289,7 @@ export default function DraftBoardPage() {
                 {/* Admin Picker Selector */}
                 {userIsAdmin && !draft.isComplete && (
                   <div className="mt-4 p-4 rounded-lg bg-purple-50 border border-purple-200">
-                    <p className="text-xs font-semibold text-purple-700 mb-2">👑 ADMIN MODE</p>
+                    <p className="text-xs font-semibold text-purple-700 mb-2">👑 COMMISSIONER MODE</p>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
                       Pick for:
                     </label>
