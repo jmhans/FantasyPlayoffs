@@ -98,11 +98,10 @@ The application uses the following main tables:
 
 ### Scheduler
 
-The draft clock, the Tuesday cut and Wednesday waivers run from `/api/cron/knockout`, which a GitHub Actions workflow (`.github/workflows/knockout-cron.yml`) calls every 10 minutes. (The draft board also runs due autopicks whenever someone has it open.) Setup, once:
+The draft clock, the Tuesday cut, kickoff waivers and Wednesday processing run from `/api/cron/knockout`, which a Vercel cron (`vercel.json`) calls every 5 minutes on the production deployment. (The draft board also runs due autopicks whenever someone has it open.) Setup, once:
 
-1. Make a long random secret. Add it in Vercel (Production) as `CRON_SECRET`.
-2. In GitHub → repo Settings → Secrets and variables → Actions: secret `CRON_SECRET` (same value) and variable `APP_URL` = `https://fantasyplayofffootball.vercel.app`.
-3. Scheduled workflows only run from the default branch, so this starts once merged to `main`. Run it by hand from the Actions tab to check (it should return `{"ok":true,...}`).
+1. Make a long random secret and add it in Vercel (Production) as `CRON_SECRET`. Vercel sends it as `Authorization: Bearer <secret>` on each cron call; the route refuses anything else.
+2. After the next production deploy, check Vercel → project → Settings → Cron Jobs: the job is listed there and can be run by hand (it should return `{"ok":true,...}`).
 
 ### Auth0 user lookup (for "Add a team")
 
