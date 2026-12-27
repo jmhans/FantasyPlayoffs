@@ -1,0 +1,1 @@
+ALTER TABLE "fantasy_playoffs"."nfl_games" ADD COLUMN IF NOT EXISTS "winner" text;

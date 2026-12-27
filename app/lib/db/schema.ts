@@ -192,6 +192,7 @@ export const nflGames = fantasyPlayoffsSchema.table('nfl_games', {
   kickoff: timestamp('kickoff', { withTimezone: true }).notNull(),
   completed: boolean('completed').notNull().default(false),
   status: text('status'),
+  winner: text('winner'), // winning team's abbreviation once final
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 

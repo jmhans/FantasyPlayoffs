@@ -4,14 +4,14 @@
  */
 import { db } from '@/app/lib/db';
 import { nflGames } from '@/app/lib/db/schema';
-import { and, eq, lte, max } from 'drizzle-orm';
+import { and, eq, isNotNull, lte, max } from 'drizzle-orm';
 import { PLAYOFF_WEEKS, espnPlayoffWeek } from '@/app/lib/knockout/rules';
 
 type EspnEvent = {
   id: string;
   date: string;
   status: { type: { name: string; completed: boolean } };
-  competitions: { competitors: { homeAway: 'home' | 'away'; team: { abbreviation: string } }[] }[];
+  competitions: { competitors: { homeAway: 'home' | 'away'; winner?: boolean; team: { abbreviation: string } }[] }[];
 };
 
 /** Fetch every playoff week's games for a season and upsert them. */
@@ -36,6 +36,7 @@ export async function syncPlayoffSchedule(season: number): Promise<number> {
         awayTeam: away,
         kickoff: new Date(e.date),
         completed: !!e.status?.type?.completed,
+        winner: e.status?.type?.completed ? teams.find((t) => t.winner)?.team.abbreviation ?? null : null,
         status: e.status?.type?.name ?? null,
         updatedAt: new Date(),
       };
@@ -78,6 +79,20 @@ export async function lockedTeams(season: number, week: number, at = new Date())
     .from(nflGames)
     .where(and(eq(nflGames.season, season), eq(nflGames.week, week), lte(nflGames.kickoff, at)));
   return new Set(started.flatMap((g) => [g.home, g.away]));
+}
+
+/** NFL teams knocked out of the playoffs so far (losers of final games). */
+export async function eliminatedNflTeams(season: number): Promise<Set<string>> {
+  const done = await db
+    .select({ home: nflGames.homeTeam, away: nflGames.awayTeam, winner: nflGames.winner })
+    .from(nflGames)
+    .where(and(eq(nflGames.season, season), isNotNull(nflGames.winner)));
+  return new Set(done.map((g) => (g.winner === g.home ? g.away : g.home)));
+}
+
+/** Every playoff game that has kicked off by `at`, any week. */
+export async function startedGames(season: number, at = new Date()) {
+  return db.select().from(nflGames).where(and(eq(nflGames.season, season), lte(nflGames.kickoff, at)));
 }
 
 /** When the week's last game ends we only know it's final; returns that game's kickoff, or null if not all final. */

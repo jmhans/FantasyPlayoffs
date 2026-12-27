@@ -6,8 +6,8 @@
 import { db } from '@/app/lib/db';
 import { leagues, leagueMembers, leagueWeeks, lineups, nflGames, players, rosterEntries, seasons, transactions, waiverPlayers, participants, type League } from '@/app/lib/db/schema';
 import { and, eq, gt, inArray, isNull, min } from 'drizzle-orm';
-import { PLAYOFF_WEEKS, WEEK_LABEL, eligiblePositions, nextZoned, zonedParts } from '@/app/lib/knockout/rules';
-import { weekFinishedAfter, currentPlayoffWeek } from '@/app/lib/knockout/schedule';
+import { PLAYOFF_WEEKS, WEEK_LABEL, nextZoned, zonedParts } from '@/app/lib/knockout/rules';
+import { weekFinishedAfter, currentPlayoffWeek, eliminatedNflTeams } from '@/app/lib/knockout/schedule';
 import { ensureLineup, knockoutScores } from '@/app/lib/knockout/lineup';
 import { syncWeeklyActuals } from '@/app/lib/actuals-actions';
 
@@ -91,26 +91,13 @@ export async function eliminateTeam(league: League, participantId: number, week:
   const next = nextPlayoffWeek(week);
   if (next) {
     const clearsAt = await waiverClearTime(league, week);
-    const ids = released.map((r) => r.playerId).filter((id): id is number => id !== null);
-    // Before the Super Bowl's two-week gap, every unrostered player on the two Super Bowl teams
-    // goes on waivers too, so nobody can grab them first-come-first-served during the off week.
-    if (next - week > 1) {
-      const games = await db.select({ home: nflGames.homeTeam, away: nflGames.awayTeam }).from(nflGames)
-        .where(and(eq(nflGames.season, league.seasonYear), eq(nflGames.week, next)));
-      const teams = games.flatMap((g) => [g.home, g.away]).filter((t) => t && t !== 'TBD');
-      if (teams.length) {
-        const rostered = await db
-          .select({ playerId: rosterEntries.playerId })
-          .from(rosterEntries)
-          .innerJoin(seasons, eq(rosterEntries.seasonId, seasons.id))
-          .where(eq(seasons.leagueId, league.id));
-        const onRoster = new Set(rostered.map((r) => r.playerId));
-        const pool = await db
-          .select({ id: players.id })
-          .from(players)
-          .where(and(inArray(players.team, teams), eq(players.isDraftEligible, true), inArray(players.position, eligiblePositions(league.settings))));
-        for (const p of pool) if (!onRoster.has(p.id) && !ids.includes(p.id)) ids.push(p.id);
-      }
+    let ids = released.map((r) => r.playerId).filter((id): id is number => id !== null);
+    // Players whose NFL team is already out of the playoffs aren't worth putting on waivers
+    const out = await eliminatedNflTeams(league.seasonYear);
+    if (out.size && ids.length) {
+      const teams = await db.select({ id: players.id, team: players.team }).from(players).where(inArray(players.id, ids));
+      const gone = new Set(teams.filter((t) => out.has(t.team)).map((t) => t.id));
+      ids = ids.filter((id) => !gone.has(id));
     }
     if (ids.length) {
       await db

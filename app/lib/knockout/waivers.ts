@@ -3,8 +3,11 @@
  *  - A cut team's players sit on waivers until the league deadline (default Wed 19:00 CT).
  *    Surviving teams place sealed FAAB bids ($0 allowed); highest bid wins, ties go to the
  *    earliest claim. A full roster must name a valid drop.
+ *  - The same goes for every unrostered player once his NFL team's game kicks off: he goes on
+ *    waivers until the next deadline (after the Conference round, the Wednesday before the Super Bowl).
  *  - Everyone else not on a roster (undrafted, dropped, unclaimed) is a free agent: first come,
  *    first served for $0, until his game kicks off.
+ *  - Only players on NFL teams still in the playoffs can be picked up.
  */
 import { db } from '@/app/lib/db';
 import {
@@ -20,7 +23,8 @@ import {
 } from '@/app/lib/db/schema';
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { eligiblePositions, rosterSize } from '@/app/lib/knockout/rules';
-import { currentPlayoffWeek, lockedTeams } from '@/app/lib/knockout/schedule';
+import { currentPlayoffWeek, eliminatedNflTeams, lockedTeams, startedGames } from '@/app/lib/knockout/schedule';
+import { waiverClearTime } from '@/app/lib/knockout/season';
 import { teamRoster } from '@/app/lib/knockout/lineup';
 import { getOrCreateLeagueSeason } from '@/app/lib/league-season';
 
@@ -51,6 +55,37 @@ async function openWaivers(leagueId: number) {
     .select()
     .from(waiverPlayers)
     .where(and(eq(waiverPlayers.leagueId, leagueId), isNull(waiverPlayers.processedAt)));
+}
+
+/**
+ * Put every unrostered player whose NFL team has kicked off (in a round whose waivers haven't
+ * cleared yet) on waivers. Safe to call any time: one waiver entry per player per round.
+ */
+export async function releaseStartedPlayers(league: League, now = new Date()) {
+  const games = (await startedGames(league.seasonYear, now)).filter((g) => g.homeTeam !== 'TBD' && g.awayTeam !== 'TBD');
+  if (games.length === 0) return 0;
+  const out = await eliminatedNflTeams(league.seasonYear);
+  const rostered = await rosteredIds(league.id);
+  let added = 0;
+  for (const g of games) {
+    const clearsAt = await waiverClearTime(league, g.week, new Date(g.kickoff));
+    if (clearsAt <= now) continue;
+    const teams = [g.homeTeam, g.awayTeam].filter((t) => !out.has(t));
+    if (teams.length === 0) continue;
+    const pool = await db
+      .select({ id: players.id })
+      .from(players)
+      .where(and(inArray(players.team, teams), eq(players.isDraftEligible, true), inArray(players.position, eligiblePositions(league.settings))));
+    const ids = pool.map((p) => p.id).filter((id) => !rostered.has(id));
+    if (ids.length === 0) continue;
+    const rows = await db
+      .insert(waiverPlayers)
+      .values(ids.map((playerId) => ({ leagueId: league.id, playerId, releasedWeek: g.week, clearsAt })))
+      .onConflictDoNothing()
+      .returning({ id: waiverPlayers.id });
+    added += rows.length;
+  }
+  return added;
 }
 
 /** Move a player onto a team (and optionally another off), keeping lineups consistent. */
@@ -92,6 +127,7 @@ async function checkMove(league: League, participantId: number, playerId: number
   const [player] = await db.select().from(players).where(eq(players.id, playerId)).limit(1);
   if (!player) return { error: 'Player not found' };
   if (!eligiblePositions(league.settings).includes(player.position)) return { error: `This league doesn't use ${player.position}s` };
+  if ((await eliminatedNflTeams(league.seasonYear)).has(player.team)) return { error: `${player.team} is out of the playoffs` };
 
   const roster = await teamRoster(league.id, participantId);
   if (dropPlayerId !== null && !roster.some((p) => p.id === dropPlayerId)) return { error: 'The player to drop is not on your roster' };
@@ -108,6 +144,8 @@ async function checkMove(league: League, participantId: number, playerId: number
 
 /** What's available in a league: free agents and players on waivers (with the viewer's own claims). */
 export async function availablePlayers(league: League, viewerParticipantId: number | null) {
+  if (league.status === 'in_season') await releaseStartedPlayers(league);
+  const out = await eliminatedNflTeams(league.seasonYear);
   const rostered = await rosteredIds(league.id);
   const waivers = await openWaivers(league.id);
   const onWaivers = new Map(waivers.map((w) => [w.playerId, w]));
@@ -129,7 +167,7 @@ export async function availablePlayers(league: League, viewerParticipantId: numb
   const claimByWaiver = new Map(myClaims.map((c) => [c.waiverPlayerId, c]));
 
   return pool
-    .filter((p) => !rostered.has(p.id))
+    .filter((p) => !rostered.has(p.id) && !out.has(p.team))
     .map((p) => {
       const w = onWaivers.get(p.id);
       const claim = w ? claimByWaiver.get(w.id) : undefined;
@@ -175,6 +213,7 @@ export async function cancelClaim(league: League, participantId: number, waiverP
 /** Add a free agent now (no bid), until his game kicks off. */
 export async function addFreeAgent(league: League, participantId: number, playerId: number, dropPlayerId: number | null): Promise<Fail | { success: true }> {
   if ((await rosteredIds(league.id)).has(playerId)) return { error: 'That player is already on a roster' };
+  await releaseStartedPlayers(league);
   if ((await openWaivers(league.id)).some((w) => w.playerId === playerId)) return { error: 'That player is on waivers: place a bid instead' };
   const fail = await checkMove(league, participantId, playerId, dropPlayerId);
   if (fail) return fail;
@@ -184,6 +223,7 @@ export async function addFreeAgent(league: League, participantId: number, player
 
   await applyMove(league, participantId, playerId, dropPlayerId);
   await db.insert(transactions).values({ leagueId: league.id, participantId, kind: 'free_agent', playerId, dropPlayerId, bid: 0 });
+  await releaseStartedPlayers(league); // a dropped player whose team already played goes on waivers
   return { success: true };
 }
 
@@ -201,6 +241,7 @@ export async function dropPlayer(league: League, participantId: number, playerId
   await db.delete(rosterEntries).where(and(inArray(rosterEntries.seasonId, seasonRows.map((s) => s.id)), eq(rosterEntries.playerId, playerId)));
   await db.delete(lineups).where(and(eq(lineups.leagueId, league.id), eq(lineups.participantId, participantId), eq(lineups.playerId, playerId), gte(lineups.week, week)));
   await db.insert(transactions).values({ leagueId: league.id, participantId, kind: 'drop', playerId });
+  await releaseStartedPlayers(league); // if his team already played, he goes on waivers
   return { success: true };
 }
 
