@@ -17,6 +17,10 @@ import { currentUser, canManageLeague } from '@/app/lib/require-auth';
 
 const DEFAULT_TOTAL_ROUNDS = 7;
 
+// Drizzle leaves columns unqualified in single-table selects, so inside a correlated subquery a bare
+// "id" would bind to the subquery's own table. Name the outer column explicitly.
+const LEAGUE_ID = sql.raw('"leagues"."id"');
+
 const KNOCKOUT_DEFAULTS: Required<Omit<LeagueSettings, 'totalRounds'>> = {
   pickHours: 2,
   waiverBudget: 100,
@@ -69,10 +73,10 @@ export async function getLeagues() {
   const rows = await db
     .select({
       league: leagues,
-      memberCount: sql<number>`(SELECT COUNT(*)::int FROM ${leagueMembers} m WHERE m.league_id = ${leagues.id})`,
+      memberCount: sql<number>`(SELECT COUNT(*)::int FROM ${leagueMembers} m WHERE m.league_id = ${LEAGUE_ID})`,
       isMember: user
         ? sql<boolean>`EXISTS (SELECT 1 FROM ${leagueMembers} m JOIN ${participants} p ON p.id = m.participant_id
-                               WHERE m.league_id = ${leagues.id} AND p.auth0_id = ${user.sub})`
+                               WHERE m.league_id = ${LEAGUE_ID} AND p.auth0_id = ${user.sub})`
         : sql<boolean>`false`,
     })
     .from(leagues)
@@ -137,7 +141,7 @@ export async function getDefaultLeagueId(): Promise<number | null> {
   const [withDraft] = await db
     .select({ id: leagues.id })
     .from(leagues)
-    .where(sql`EXISTS (SELECT 1 FROM ${drafts} d WHERE d.league_id = ${leagues.id})`)
+    .where(sql`EXISTS (SELECT 1 FROM ${drafts} d WHERE d.league_id = ${LEAGUE_ID})`)
     .orderBy(desc(leagues.seasonYear), desc(leagues.createdAt))
     .limit(1);
   if (withDraft) return withDraft.id;
