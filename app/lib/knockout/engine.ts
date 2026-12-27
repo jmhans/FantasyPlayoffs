@@ -1,6 +1,6 @@
 /**
  * Everything in a Knockout league that happens on a schedule rather than on a click. Called every
- * ~10 minutes (api/cron/knockout). Every step is safe to repeat: it acts only on work that's due
+ * 5 minutes (api/cron/knockout, Vercel cron). Every step is safe to repeat: it acts only on work that's due
  * and not yet done, and claims that work before doing it.
  */
 import { db } from '@/app/lib/db';

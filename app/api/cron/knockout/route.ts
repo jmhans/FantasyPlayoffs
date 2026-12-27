@@ -5,8 +5,8 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 /**
- * Called every ~10 minutes by the scheduler (.github/workflows/knockout-cron.yml), with
- * Authorization: Bearer $CRON_SECRET. Makes overdue autopicks (later: weekly cut, waivers).
+ * Called every 5 minutes by the Vercel cron in vercel.json, with Authorization: Bearer $CRON_SECRET.
+ * Runs whatever Knockout work is due: autopicks, the weekly cut, waivers, default lineups.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
