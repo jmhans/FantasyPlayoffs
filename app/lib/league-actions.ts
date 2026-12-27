@@ -15,6 +15,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { currentUser, canManageLeague } from '@/app/lib/require-auth';
 import { isManagementConfigured, listSiteUsers, getSiteUser } from '@/app/lib/auth0-management';
+import { DEFAULT_KNOCKOUT_SLOTS, DEFAULT_SLEEP, rosterSize } from '@/app/lib/knockout/rules';
 
 const DEFAULT_TOTAL_ROUNDS = 7;
 
@@ -26,8 +27,10 @@ const KNOCKOUT_DEFAULTS: Required<Omit<LeagueSettings, 'totalRounds'>> = {
   pickHours: 2,
   waiverBudget: 100,
   waiverDeadline: { dow: 3, time: '19:00', tz: 'America/Chicago' },
-  rosterSlots: null,
+  rosterSlots: DEFAULT_KNOCKOUT_SLOTS,
+  sleep: DEFAULT_SLEEP,
 };
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type Result<T = object> = ({ success: true } & T) | { error: string };
 
@@ -37,6 +40,8 @@ export type LeagueSettingsInput = {
   waiverBudget?: number;
   waiverDeadlineDow?: number;
   waiverDeadlineTime?: string;
+  sleepStart?: string;
+  sleepEnd?: string;
 };
 
 function buildSettings(type: LeagueType, input: LeagueSettingsInput, base: LeagueSettings = {}): LeagueSettings | string {
@@ -52,11 +57,17 @@ function buildSettings(type: LeagueType, input: LeagueSettingsInput, base: Leagu
   const dow = input.waiverDeadlineDow ?? merged.waiverDeadline.dow;
   const time = input.waiverDeadlineTime ?? merged.waiverDeadline.time;
   if (!Number.isInteger(dow) || dow < 0 || dow > 6) return 'Waiver day must be a day of the week.';
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return 'Waiver time must be HH:MM (24-hour).';
+  if (!HHMM.test(time)) return 'Waiver time must be HH:MM (24-hour).';
+  const sleep = { start: input.sleepStart ?? merged.sleep.start, end: input.sleepEnd ?? merged.sleep.end };
+  if (!HHMM.test(sleep.start) || !HHMM.test(sleep.end)) return 'Overnight pause times must be HH:MM (24-hour).';
 
+  const rosterSlots = merged.rosterSlots ?? DEFAULT_KNOCKOUT_SLOTS;
   return {
     ...merged,
-    totalRounds,
+    rosterSlots,
+    sleep,
+    // one draft round per roster spot
+    totalRounds: rosterSize({ rosterSlots }),
     pickHours,
     waiverBudget,
     waiverDeadline: { dow, time, tz: merged.waiverDeadline.tz },

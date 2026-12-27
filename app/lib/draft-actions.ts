@@ -16,21 +16,8 @@ import {
 import { eq, and, desc, inArray } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { currentUser, canManageLeague } from '@/app/lib/require-auth';
-import { getOrCreateLeagueSeason } from '@/app/lib/league-season';
-
-const HOUR_MS = 60 * 60 * 1000;
-
-/** Knockout leagues run a slow draft: each pick gets settings.pickHours on the clock. */
-function nextPickDeadline(league: League): Date | null {
-  if (league.type !== 'knockout') return null;
-  const hours = league.settings?.pickHours ?? 2;
-  return new Date(Date.now() + hours * HOUR_MS);
-}
-
-/** Index into the draft order of whoever is on the clock (snake: odd rounds forward, even rounds back). */
-function pickerIndex(currentRound: number, currentPick: number, teams: number) {
-  return currentRound % 2 === 1 ? currentPick - 1 : teams - currentPick;
-}
+import { loadDraftContext, nextPickDeadline, onTheClock, pickerIndex, recordPick, runDueAutopicks } from '@/app/lib/draft-core';
+import { isKnockout, rosterSize } from '@/app/lib/knockout/rules';
 
 async function loadLeague(leagueId: number) {
   const [league] = await db.select().from(leagues).where(eq(leagues.id, leagueId)).limit(1);
@@ -65,7 +52,8 @@ export async function createNewDraft(leagueId: number, totalRounds?: number) {
       return { error: 'The season has started; the draft can no longer be reset' };
     }
 
-    const rounds = totalRounds ?? league.settings?.totalRounds ?? 7;
+    // Knockout: one round per roster spot. Classic: the commissioner's choice.
+    const rounds = isKnockout(league) ? rosterSize(league.settings) : (totalRounds ?? league.settings?.totalRounds ?? 7);
     if (!Number.isInteger(rounds) || rounds < 1 || rounds > 30) return { error: 'Rounds must be from 1 to 30' };
 
     const members = await db
@@ -165,7 +153,7 @@ export async function getCurrentDraft(leagueId: number) {
 
     return {
       ...draft,
-      league: league ? { id: league.id, name: league.name, type: league.type } : null,
+      league: league ? { id: league.id, name: league.name, type: league.type, settings: league.settings } : null,
       draftOrder: order.map((o) => ({ ...o, participantName: o.teamName || o.participantName })),
     };
   } catch (error) {
@@ -211,93 +199,43 @@ export async function getDraftPicks(draftId: number) {
 /**
  * The team on the clock picks; the commissioner (or a site admin) may pick for any team
  * with isAdminOverride. Who is calling is read from the session, not from the browser.
+ * Anyone may pick during the overnight pause; the clock just doesn't run then.
  */
 export async function makeDraftPick(draftId: number, participantId: number, playerId: number, isAdminOverride: boolean = false) {
   try {
     const user = await currentUser();
     if (!user) return { error: 'Log in to draft' };
 
-    const [draft] = await db.select().from(drafts).where(eq(drafts.id, draftId)).limit(1);
-    if (!draft) return { error: 'Draft not found' };
-    if (draft.isComplete) return { error: 'Draft is already complete' };
-    if (!draft.leagueId) return { error: 'This draft is not attached to a league' };
-    const league = await loadLeague(draft.leagueId);
-    if (!league) return { error: 'League not found' };
+    await runDueAutopicks(draftId); // settle any expired clock first
+    const ctx = await loadDraftContext(draftId);
+    if ('error' in ctx) return ctx;
 
-    const order = await db
-      .select({ participantId: draftOrder.participantId, auth0Id: participants.auth0Id })
-      .from(draftOrder)
-      .innerJoin(participants, eq(draftOrder.participantId, participants.id))
-      .where(eq(draftOrder.draftId, draftId))
-      .orderBy(draftOrder.pickOrder);
-    if (order.length === 0) return { error: 'Draft order not found' };
-
-    const onTheClock = order[pickerIndex(draft.currentRound, draft.currentPick, order.length)];
+    const team = onTheClock(ctx);
     if (isAdminOverride) {
-      if (!canManageLeague(user, league)) return { error: 'Only the commissioner can pick for another team' };
-      if (!order.some((o) => o.participantId === participantId)) return { error: 'That team is not in this draft' };
-    } else if (onTheClock.participantId !== participantId || onTheClock.auth0Id !== user.sub) {
+      if (!canManageLeague(user, ctx.league)) return { error: 'Only the commissioner can pick for another team' };
+      if (!ctx.order.some((o) => o.participantId === participantId)) return { error: 'That team is not in this draft' };
+    } else if (!team || team.participantId !== participantId || team.auth0Id !== user.sub) {
       return { error: 'It is not your turn to pick' };
     }
 
-    const existingPick = await db
-      .select({ id: draftPicks.id })
-      .from(draftPicks)
-      .where(and(eq(draftPicks.draftId, draftId), eq(draftPicks.playerId, playerId)))
-      .limit(1);
-    if (existingPick.length > 0) return { error: 'Player already drafted' };
-
-    const [player] = await db.select().from(players).where(eq(players.id, playerId)).limit(1);
-    if (!player) return { error: 'Player not found' };
-
-    const teams = order.length;
-    await db.insert(draftPicks).values({
-      draftId,
-      participantId,
-      playerId,
-      round: draft.currentRound,
-      pickNumber: (draft.currentRound - 1) * teams + draft.currentPick,
-    });
-
-    const seasonId = await getOrCreateLeagueSeason(participantId, league.id, league.seasonYear);
-    await db.insert(rosterEntries).values({
-      participantId,
-      seasonId,
-      playerId,
-      playerName: player.name,
-      position: player.position,
-      team: player.team,
-    });
-
-    let newPick = draft.currentPick + 1;
-    let newRound = draft.currentRound;
-    let isComplete = false;
-    if (newPick > teams) {
-      newPick = 1;
-      newRound += 1;
-      isComplete = newRound > draft.totalRounds;
-    }
-
-    await db
-      .update(drafts)
-      .set({
-        currentPick: newPick,
-        currentRound: newRound,
-        isComplete,
-        pickDeadline: isComplete ? null : nextPickDeadline(league),
-        updatedAt: new Date(),
-      })
-      .where(eq(drafts.id, draftId));
-
-    if (isComplete) {
-      await db.update(leagues).set({ status: 'in_season' }).where(eq(leagues.id, league.id));
-    }
-
+    const result = await recordPick(ctx, participantId, playerId);
+    if ('error' in result) return result;
     revalidatePath('/draft');
     return { success: true };
   } catch (error) {
     console.error('Error making draft pick:', error);
     return { error: 'Failed to make draft pick' };
+  }
+}
+
+/** Called by the draft board as it polls: makes any autopick whose clock has run out. */
+export async function tickDraft(draftId: number) {
+  try {
+    const made = await runDueAutopicks(draftId);
+    return { autopicks: made.length };
+  } catch (error) {
+    console.error('Error running autopicks:', error);
+    return { autopicks: 0 };
   }
 }
 

@@ -15,7 +15,8 @@ import {
 } from '@/app/lib/league-actions';
 import { createNewDraft, deleteDraft } from '@/app/lib/draft-actions';
 import { LeagueBadges, DAYS } from '@/app/leagues/league-badges';
-import { SettingsFields, DEFAULT_SETTINGS_FORM, type SettingsForm } from '@/app/leagues/settings-fields';
+import { SettingsFields, DEFAULT_SETTINGS_FORM, rosterSummary, type SettingsForm } from '@/app/leagues/settings-fields';
+import { rosterSize, rosterSlots, sleepWindow } from '@/app/lib/knockout/rules';
 import { AddTeam } from '@/app/leagues/[id]/add-team';
 
 type LeagueData = NonNullable<Awaited<ReturnType<typeof getLeague>>>;
@@ -29,6 +30,8 @@ function formFromSettings(s: LeagueData['league']['settings']): SettingsForm {
     waiverBudget: s?.waiverBudget ?? DEFAULT_SETTINGS_FORM.waiverBudget,
     waiverDeadlineDow: s?.waiverDeadline?.dow ?? DEFAULT_SETTINGS_FORM.waiverDeadlineDow,
     waiverDeadlineTime: s?.waiverDeadline?.time ?? DEFAULT_SETTINGS_FORM.waiverDeadlineTime,
+    sleepStart: s?.sleep?.start ?? DEFAULT_SETTINGS_FORM.sleepStart,
+    sleepEnd: s?.sleep?.end ?? DEFAULT_SETTINGS_FORM.sleepEnd,
   };
 }
 
@@ -171,10 +174,12 @@ export default function LeaguePage() {
             </div>
             {!editing ? (
               <dl className="mt-3 space-y-2 text-sm">
-                <div className="flex justify-between"><dt className="text-gray-500">Draft</dt><dd className="dark:text-white">Snake, {s.totalRounds ?? 7} rounds, random order</dd></div>
+                <div className="flex justify-between"><dt className="text-gray-500">Draft</dt><dd className="dark:text-white">Snake, {league.type === 'knockout' ? rosterSize(s) : (s.totalRounds ?? 7)} rounds, random order</dd></div>
                 {league.type === 'knockout' && (
                   <>
-                    <div className="flex justify-between"><dt className="text-gray-500">Pick clock</dt><dd className="dark:text-white">{s.pickHours ?? 2} hours</dd></div>
+                    <div className="flex justify-between gap-4"><dt className="text-gray-500">Roster</dt><dd className="text-right dark:text-white">{rosterSummary(rosterSlots(s))}</dd></div>
+                    <div className="flex justify-between gap-4"><dt className="text-gray-500">Pick clock</dt>
+                      <dd className="text-right dark:text-white">{s.pickHours ?? 2} hours, paused {formatTime(sleepWindow(s).start)}–{formatTime(sleepWindow(s).end)} CT; autopick when it runs out</dd></div>
                     <div className="flex justify-between"><dt className="text-gray-500">Each week</dt><dd className="dark:text-white">Lowest score is cut</dd></div>
                     <div className="flex justify-between"><dt className="text-gray-500">Waiver budget</dt><dd className="dark:text-white">${s.waiverBudget ?? 100}</dd></div>
                     <div className="flex justify-between"><dt className="text-gray-500">Waivers process</dt>

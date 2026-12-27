@@ -57,7 +57,8 @@ export type LeagueSettings = {
   pickHours?: number; // slow-draft clock per pick
   waiverBudget?: number; // FAAB dollars per team
   waiverDeadline?: { dow: number; time: string; tz: string }; // dow 0=Sun; default Wed 19:00 America/Chicago
-  rosterSlots?: Record<string, number> | null; // null until roster positions are decided
+  rosterSlots?: Record<string, number> | null; // null = the default knockout roster
+  sleep?: { start: string; end: string }; // draft clock paused overnight (league time zone), default 22:00–07:00
 };
 
 export const leagues = fantasyPlayoffsSchema.table('leagues', {

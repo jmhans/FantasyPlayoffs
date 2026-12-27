@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import { lusitana } from '@/app/ui/fonts';
 import HomeButton from '@/app/ui/home-button';
-import { getCurrentDraft, getDraftPicks, makeDraftPick, getCurrentPicker } from '@/app/lib/draft-actions';
+import { getCurrentDraft, getDraftPicks, makeDraftPick, getCurrentPicker, tickDraft } from '@/app/lib/draft-actions';
+import { eligiblePositions, isAsleep, sleepWindow } from '@/app/lib/knockout/rules';
 import { searchPlayers } from '@/app/lib/player-actions';
 import { getLeague, getDefaultLeagueId } from '@/app/lib/league-actions';
 
@@ -90,7 +91,10 @@ export default function DraftBoardPage() {
   const loadPlayers = useCallback(async (draftedPicks?: any[], silent = false) => {
     if (!silent) setSearching(true);
     try {
-      const data = await searchPlayers(searchQuery, draft?.seasonYear);
+      const all = await searchPlayers(searchQuery, draft?.seasonYear);
+      // Knockout leagues only use positions that can fill a starting slot
+      const allowed = draft?.league?.type === 'knockout' ? eligiblePositions(draft.league.settings) : null;
+      const data = allowed ? all.filter((p: any) => allowed.includes(p.position)) : all;
       
       // Use passed picks or state picks
       const picksToUse = draftedPicks || picks;
@@ -146,11 +150,15 @@ export default function DraftBoardPage() {
     if (!autoRefresh) return;
 
     const interval = setInterval(() => {
-      loadDraftData(true);
+      // Run any autopick whose clock has run out, then refresh
+      (async () => {
+        if (draft?.id && !draft.isComplete && draft.pickDeadline) await tickDraft(draft.id);
+        loadDraftData(true);
+      })();
     }, 3000); // Refresh every 3 seconds
 
     return () => clearInterval(interval);
-  }, [autoRefresh, loadDraftData]);
+  }, [autoRefresh, loadDraftData, draft]);
 
   async function handleDraftPick(playerId: number) {
     if (!draft || !currentPicker) return;
@@ -175,8 +183,8 @@ export default function DraftBoardPage() {
 
     const result = await makeDraftPick(draft.id, participantIdToPick, playerId, userIsAdmin && !!adminPickingForId);
 
-    if (result.error) {
-      setError(result.error);
+    if ('error' in result) {
+      setError(result.error ?? 'Pick failed');
     } else {
       const updatedPicks = await loadDraftData();
       if (updatedPicks) {
@@ -271,7 +279,12 @@ export default function DraftBoardPage() {
                     <p className="text-sm text-gray-700 dark:text-gray-200 mt-1">
                       {(() => {
                         const ms = new Date(draft.pickDeadline).getTime() - now;
-                        if (ms <= 0) return <span className="font-semibold text-red-600">Pick clock expired</span>;
+                        if (ms <= 0) return <span className="font-semibold text-red-600">Clock ran out: autopicking…</span>;
+                        const paused = isAsleep(new Date(now), sleepWindow(draft.league?.settings));
+                        if (paused) {
+                          const sw = sleepWindow(draft.league?.settings);
+                          return <>⏸ Clock paused overnight ({sw.start}–{sw.end} CT). You can still pick. Due {new Date(draft.pickDeadline).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</>;
+                        }
                         const h = Math.floor(ms / 3600000);
                         const m = Math.floor((ms % 3600000) / 60000);
                         const sec = Math.floor((ms % 60000) / 1000);

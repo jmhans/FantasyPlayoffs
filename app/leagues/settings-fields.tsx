@@ -2,6 +2,17 @@
 
 import type { LeagueType } from '@/app/lib/db/schema';
 import { DAYS } from '@/app/leagues/league-badges';
+import { DEFAULT_KNOCKOUT_SLOTS, rosterSize } from '@/app/lib/knockout/rules';
+
+/** e.g. "QB, RB, WR, TE, 2 FLEX (RB/WR/TE), 4 bench" */
+export function rosterSummary(slots: Record<string, number> = DEFAULT_KNOCKOUT_SLOTS) {
+  return Object.entries(slots)
+    .map(([s, n]) => {
+      const name = s === 'BN' ? 'bench' : s === 'FLEX' ? 'FLEX (RB/WR/TE)' : s;
+      return n > 1 ? `${n} ${name}` : name;
+    })
+    .join(', ');
+}
 
 export type SettingsForm = {
   totalRounds: number;
@@ -9,6 +20,8 @@ export type SettingsForm = {
   waiverBudget: number;
   waiverDeadlineDow: number;
   waiverDeadlineTime: string;
+  sleepStart: string;
+  sleepEnd: string;
 };
 
 export const DEFAULT_SETTINGS_FORM: SettingsForm = {
@@ -17,6 +30,8 @@ export const DEFAULT_SETTINGS_FORM: SettingsForm = {
   waiverBudget: 100,
   waiverDeadlineDow: 3,
   waiverDeadlineTime: '19:00',
+  sleepStart: '22:00',
+  sleepEnd: '07:00',
 };
 
 const input = 'w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900';
@@ -36,14 +51,30 @@ export function SettingsFields({
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <div>
-        <label className={label} htmlFor="totalRounds">Draft rounds</label>
-        <input id="totalRounds" type="number" min={1} max={30} className={input}
-          value={value.totalRounds} onChange={(e) => set('totalRounds', parseInt(e.target.value) || 0)} />
-        <p className="mt-1 text-xs text-gray-500">Roster positions come later; for now, one round per roster spot.</p>
-      </div>
+      {type === 'classic' ? (
+        <div>
+          <label className={label} htmlFor="totalRounds">Draft rounds</label>
+          <input id="totalRounds" type="number" min={1} max={30} className={input}
+            value={value.totalRounds} onChange={(e) => set('totalRounds', parseInt(e.target.value) || 0)} />
+        </div>
+      ) : (
+        <div className="sm:col-span-2 text-sm text-gray-700 dark:text-gray-200">
+          <p className="font-medium">Roster: {rosterSummary()}</p>
+          <p className="text-xs text-gray-500">{rosterSize(null)} draft rounds, one per roster spot. No position limits.</p>
+        </div>
+      )}
       {type === 'knockout' && (
         <>
+          <div>
+            <label className={label} htmlFor="sleepStart">Clock pauses overnight (US Central)</label>
+            <div className="flex items-center gap-2">
+              <input id="sleepStart" type="time" className={input} value={value.sleepStart}
+                onChange={(e) => set('sleepStart', e.target.value)} />
+              <span className="text-sm text-gray-500">to</span>
+              <input type="time" className={input} value={value.sleepEnd}
+                onChange={(e) => set('sleepEnd', e.target.value)} />
+            </div>
+          </div>
           <div>
             <label className={label} htmlFor="pickHours">Pick clock (hours per pick)</label>
             <input id="pickHours" type="number" min={0.25} max={72} step={0.25} className={input}
