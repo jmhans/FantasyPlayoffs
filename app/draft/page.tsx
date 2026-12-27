@@ -8,6 +8,7 @@ import { getCurrentDraft, getDraftPicks, makeDraftPick, getCurrentPicker, tickDr
 import { eligiblePositions, isAsleep, sleepWindow } from '@/app/lib/knockout/rules';
 import { searchPlayers } from '@/app/lib/player-actions';
 import { getLeague, getDefaultLeagueId } from '@/app/lib/league-actions';
+import { rememberedLeague, rememberLeague } from '@/app/ui/selected-league';
 
 export default function DraftBoardPage() {
   const { user } = useUser();
@@ -33,13 +34,14 @@ export default function DraftBoardPage() {
   useEffect(() => {
     (async () => {
       const fromUrl = parseInt(new URLSearchParams(window.location.search).get('league') ?? '');
-      const id = Number.isNaN(fromUrl) ? await getDefaultLeagueId() : fromUrl;
+      const id = Number.isNaN(fromUrl) ? rememberedLeague() ?? (await getDefaultLeagueId()) : fromUrl;
       if (!id) {
         setError('No league found.');
         setLoading(false);
         return;
       }
       setLeagueId(id);
+      rememberLeague(id);
     })();
   }, []);
 

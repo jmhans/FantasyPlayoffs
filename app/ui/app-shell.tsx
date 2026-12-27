@@ -7,6 +7,8 @@ import { useUser } from '@auth0/nextjs-auth0/client';
 import { lusitana } from '@/app/ui/fonts';
 import { isAdmin } from '@/app/lib/auth-utils';
 import { getParticipantsByAuth0Id } from '@/app/lib/actions';
+import { getLeagues } from '@/app/lib/league-actions';
+import { LEAGUE_EVENT, rememberedLeague, rememberLeague } from '@/app/ui/selected-league';
 
 type NavItem = { href: string; label: string };
 
@@ -19,6 +21,28 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [teams, setTeams] = useState<{ id: number; name: string }[]>([]);
+  const [leagueNames, setLeagueNames] = useState<Map<number, string>>(new Map());
+  const [leagueId, setLeagueId] = useState<number | null>(null);
+
+  useEffect(() => {
+    getLeagues()
+      .then(({ leagues }) => setLeagueNames(new Map(leagues.map((l) => [l.id, l.name]))))
+      .catch(() => {});
+  }, []);
+
+  // The selected league: whichever league page or ?league= the visitor is on, else the last one seen
+  useEffect(() => {
+    const fromPath = pathname.match(/^\/leagues\/(\d+)/)?.[1];
+    const fromQuery = new URLSearchParams(window.location.search).get('league');
+    const id = parseInt(fromPath ?? fromQuery ?? '');
+    if (!Number.isNaN(id)) rememberLeague(id);
+    setLeagueId(rememberedLeague());
+  }, [pathname]);
+  useEffect(() => {
+    const onChange = (e: Event) => setLeagueId((e as CustomEvent<number>).detail);
+    window.addEventListener(LEAGUE_EVENT, onChange);
+    return () => window.removeEventListener(LEAGUE_EVENT, onChange);
+  }, []);
 
   useEffect(() => {
     if (user?.sub) getParticipantsByAuth0Id(user.sub).then(setTeams).catch(() => setTeams([]));
@@ -34,17 +58,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const main: NavItem[] = [
-    { href: '/', label: 'Standings' },
-    { href: '/leagues', label: 'Leagues' },
-    { href: '/draft', label: 'Draft' },
-    { href: '/scores', label: 'Live Scores' },
+  const withLeague = (path: string) => (leagueId ? `${path}?league=${leagueId}` : path);
+  const main: NavItem[] = [{ href: '/', label: 'Leagues' }];
+  const leagueLinks: NavItem[] = [
+    ...(leagueId ? [{ href: `/leagues/${leagueId}`, label: 'League home' }] : []),
+    { href: withLeague('/standings'), label: 'Standings' },
+    { href: withLeague('/draft'), label: 'Draft' },
   ];
+  const general: NavItem[] = [{ href: '/scores', label: 'Live Scores' }];
+  const leagueName = leagueId ? leagueNames.get(leagueId) : undefined;
   const more: NavItem[] = [];
   if (user) more.push({ href: '/participants/create', label: 'Add Participant' });
   if (user && isAdmin(user)) more.push({ href: '/admin', label: 'Admin' });
 
-  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`));
+  const isActive = (href: string) => {
+    const path = href.split('?')[0];
+    if (path === '/') return pathname === '/' || pathname === '/leagues/new';
+    if (/^\/leagues\/\d+$/.test(path)) return pathname === path;
+    return pathname === path || pathname.startsWith(`${path}/`);
+  };
   const link = (item: NavItem) => (
     <Link
       key={item.href}
@@ -114,6 +146,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       >
         {user && <div className="truncate px-3 pb-2 text-sm text-gray-500 dark:text-gray-400 sm:hidden">{userName}</div>}
         <div className="space-y-1">{main.map(link)}</div>
+        {section(leagueName ?? 'League')}
+        <div className="space-y-1">{leagueLinks.map(link)}</div>
+        <div className="mt-3 space-y-1 border-t border-gray-200 pt-3 dark:border-gray-800">{general.map(link)}</div>
         {teams.length > 0 && (
           <>
             {section('My teams')}

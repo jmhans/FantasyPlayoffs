@@ -94,7 +94,7 @@ export default function AdminPage() {
 
         {/* Draft Management Card */}
         <Link
-          href="/leagues"
+          href="/"
           className="group rounded-lg border border-gray-200 bg-white p-6 shadow-sm transition-all hover:border-blue-500 hover:shadow-md"
         >
           <div className="flex items-center gap-4">

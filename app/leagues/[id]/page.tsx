@@ -80,7 +80,7 @@ export default function LeaguePage() {
     return (
       <main className="p-6">
         <p className="text-gray-700">League not found.</p>
-        <Link href="/leagues" className="mt-4 inline-block text-blue-600">← Leagues</Link>
+        <Link href="/" className="mt-4 inline-block text-blue-600">← Leagues</Link>
       </main>
     );
   }
@@ -93,7 +93,7 @@ export default function LeaguePage() {
     <main className="flex flex-col p-6 bg-white dark:bg-gray-900">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <Link href="/leagues" className="text-sm text-blue-600">← Leagues</Link>
+          <Link href="/" className="text-sm text-blue-600">← Leagues</Link>
           <h1 className={`${lusitana.className} mt-1 text-3xl dark:text-white`}>{league.name}</h1>
           <div className="mt-2 flex items-center gap-3 text-sm text-gray-500">
             <span>{league.seasonYear} season</span>
