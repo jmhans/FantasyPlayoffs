@@ -95,7 +95,7 @@ export default function Home() {
               aria-label="League"
               value={leagueId ?? ''}
               onChange={(e) => chooseLeague(parseInt(e.target.value))}
-              className="rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-900"
+              className="rounded-md border border-gray-300 bg-white px-2 py-1 text-sm text-gray-900"
             >
               {leagueOptions.map((l) => (
                 <option key={l.id} value={l.id}>{l.name}</option>

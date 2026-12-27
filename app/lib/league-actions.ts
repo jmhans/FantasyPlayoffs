@@ -14,6 +14,7 @@ import {
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { currentUser, canManageLeague } from '@/app/lib/require-auth';
+import { isManagementConfigured, listSiteUsers, getSiteUser } from '@/app/lib/auth0-management';
 
 const DEFAULT_TOTAL_ROUNDS = 7;
 
@@ -275,6 +276,113 @@ export async function setLeagueOpen(leagueId: number, open: boolean): Promise<Re
 
   await db.update(leagues).set({ status: open ? 'open' : 'locked' }).where(eq(leagues.id, leagueId));
   revalidatePath('/leagues');
+  revalidatePath(`/leagues/${leagueId}`);
+  return { success: true };
+}
+
+/**
+ * People the commissioner can add: every Auth0 user when the Management API is configured,
+ * otherwise everyone already known to this app. Members of the league are left out.
+ */
+export async function getAddableUsers(leagueId: number): Promise<
+  | { error: string }
+  | { success: true; source: 'auth0' | 'participants'; users: { auth0Id: string | null; participantId: number | null; name: string; email: string | null; lastLogin: string | null }[] }
+> {
+  const user = await currentUser();
+  const league = await loadLeague(leagueId);
+  if (!league) return { error: 'League not found.' };
+  if (!canManageLeague(user, league)) return { error: 'Only the commissioner can add teams.' };
+
+  const memberRows = await db
+    .select({ participantId: participants.id, auth0Id: participants.auth0Id })
+    .from(leagueMembers)
+    .innerJoin(participants, eq(leagueMembers.participantId, participants.id))
+    .where(eq(leagueMembers.leagueId, leagueId));
+  const memberAuth0 = new Set(memberRows.map((m) => m.auth0Id).filter(Boolean));
+  const memberIds = new Set(memberRows.map((m) => m.participantId));
+
+  if (isManagementConfigured()) {
+    try {
+      const users = await listSiteUsers();
+      return {
+        success: true,
+        source: 'auth0',
+        users: users
+          .filter((u) => !memberAuth0.has(u.auth0Id))
+          .map((u) => ({ auth0Id: u.auth0Id, participantId: null, name: u.name, email: u.email, lastLogin: u.lastLogin })),
+      };
+    } catch (error) {
+      console.error('Auth0 user list failed; falling back to participants:', error);
+    }
+  }
+
+  const known = await db.select().from(participants).orderBy(participants.name);
+  return {
+    success: true,
+    source: 'participants',
+    users: known
+      .filter((p) => !memberIds.has(p.id))
+      .map((p) => ({ auth0Id: p.auth0Id, participantId: p.id, name: p.name, email: p.email, lastLogin: null })),
+  };
+}
+
+/**
+ * Commissioner adds a team before the draft: a site user (by Auth0 id), an existing participant,
+ * or a name only (an unclaimed participant the person can claim after logging in).
+ */
+export async function addLeagueMember(
+  leagueId: number,
+  who: { auth0Id: string } | { participantId: number } | { name: string },
+  teamName: string,
+): Promise<Result> {
+  const user = await currentUser();
+  const league = await loadLeague(leagueId);
+  if (!league) return { error: 'League not found.' };
+  if (!canManageLeague(user, league)) return { error: 'Only the commissioner can add teams.' };
+  if (league.status !== 'open' && league.status !== 'locked') return { error: 'Teams are fixed once the draft starts.' };
+
+  const team = teamName?.trim();
+  if (!team) return { error: 'Give the team a name.' };
+  if (team.length > 40) return { error: 'Team name is too long (40 characters max).' };
+
+  let participantId: number;
+  if ('participantId' in who) {
+    const [p] = await db.select({ id: participants.id }).from(participants).where(eq(participants.id, who.participantId)).limit(1);
+    if (!p) return { error: 'Participant not found.' };
+    participantId = p.id;
+  } else if ('auth0Id' in who) {
+    const [existing] = await db.select({ id: participants.id }).from(participants).where(eq(participants.auth0Id, who.auth0Id)).limit(1);
+    if (existing) {
+      participantId = existing.id;
+    } else {
+      if (!isManagementConfigured()) return { error: 'Auth0 user lookup is not configured.' };
+      const siteUser = await getSiteUser(who.auth0Id);
+      if (!siteUser) return { error: 'That user no longer exists in Auth0.' };
+      const [created] = await db
+        .insert(participants)
+        .values({ name: siteUser.name, email: siteUser.email, auth0Id: siteUser.auth0Id })
+        .returning({ id: participants.id });
+      participantId = created.id;
+    }
+  } else {
+    const name = who.name?.trim();
+    if (!name) return { error: 'Enter the person’s name.' };
+    const [created] = await db.insert(participants).values({ name }).returning({ id: participants.id });
+    participantId = created.id;
+  }
+
+  const inserted = await db
+    .insert(leagueMembers)
+    .values({
+      leagueId,
+      participantId,
+      teamName: team,
+      waiverBudgetRemaining: league.type === 'knockout' ? (league.settings?.waiverBudget ?? KNOCKOUT_DEFAULTS.waiverBudget) : null,
+    })
+    .onConflictDoNothing()
+    .returning({ id: leagueMembers.id });
+  if (inserted.length === 0) return { error: 'That person is already in this league.' };
+
   revalidatePath(`/leagues/${leagueId}`);
   return { success: true };
 }

@@ -16,6 +16,7 @@ import {
 import { createNewDraft, deleteDraft } from '@/app/lib/draft-actions';
 import { LeagueBadges, DAYS } from '@/app/leagues/league-badges';
 import { SettingsFields, DEFAULT_SETTINGS_FORM, type SettingsForm } from '@/app/leagues/settings-fields';
+import { AddTeam } from '@/app/leagues/[id]/add-team';
 
 type LeagueData = NonNullable<Awaited<ReturnType<typeof getLeague>>>;
 
@@ -115,7 +116,7 @@ export default function LeaguePage() {
               }}
             >
               <input required maxLength={40} value={teamName} onChange={(e) => setTeamName(e.target.value)}
-                placeholder="Your team name" className="flex-1 min-w-48 rounded-md border border-gray-300 px-3 py-2 text-sm" />
+                placeholder="Your team name" className="flex-1 min-w-48 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900" />
               <button disabled={busy} className={`${button} bg-green-600 hover:bg-green-500`}>Join league</button>
             </form>
           )}
@@ -188,7 +189,7 @@ export default function LeaguePage() {
               }}>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" htmlFor="editName">League name</label>
-                  <input id="editName" className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                  <input id="editName" className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900"
                     value={editName} onChange={(e) => setEditName(e.target.value)} />
                 </div>
                 <SettingsFields type={league.type} value={editSettings} onChange={setEditSettings} />
@@ -259,6 +260,11 @@ export default function LeaguePage() {
                   </div>
                   {league.status === 'open' && (
                     <p className="text-xs text-gray-500">Close signups when everyone has joined; then you can start the draft.</p>
+                  )}
+                  {preDraft && (
+                    <div className="border-t border-gray-100 dark:border-gray-700 pt-3">
+                      <AddTeam leagueId={leagueId} memberCount={members.length} onAdded={load} />
+                    </div>
                   )}
                 </div>
               )}

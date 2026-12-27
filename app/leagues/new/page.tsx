@@ -69,12 +69,12 @@ export default function NewLeaguePage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="name" className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">League name</label>
-            <input id="name" required className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            <input id="name" required className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900"
               value={name} onChange={(e) => setName(e.target.value)} placeholder={`${seasonYear} Knockout`} />
           </div>
           <div>
             <label htmlFor="year" className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Season</label>
-            <input id="year" type="number" className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            <input id="year" type="number" className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900"
               value={seasonYear} onChange={(e) => setSeasonYear(parseInt(e.target.value) || 0)} />
             <p className="mt-1 text-xs text-gray-500">The NFL season: {seasonYear}–{String(seasonYear + 1).slice(2)} playoffs.</p>
           </div>

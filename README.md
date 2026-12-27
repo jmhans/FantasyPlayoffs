@@ -82,10 +82,19 @@ The application uses the following main tables:
 
 1. A site admin (`fpf_admin` role) opens **Leagues → Create league**, picks a name, season and type, and sets the draft rounds (Knockout also: pick clock, waiver budget, waiver day/time — default 2 h, $100, Wednesday 7:00 pm CT). The creator is the commissioner.
 2. The league is open: any logged-in user joins from its page with a team name. Members can leave while it's open.
+   The commissioner can also **add a team** for anyone: pick from every site login (needs Auth0 user lookup, below), or add a name only — that person claims the team from the standings page after logging in.
 3. The commissioner closes signups, then **Start draft** — random order of the members, snake rounds. Knockout drafts show a pick clock. The commissioner can pick for any team, restart or delete the draft until the season starts.
 4. When the last pick is made the league moves to *in season*; standings are on the home page (`/?league=<id>`).
 
 Still to build for Knockout: enforcing the pick clock (auto-skip/autopick), weekly elimination, waiver claims and processing, roster position slots.
+
+### Auth0 user lookup (for "Add a team")
+
+The commissioner's people picker lists every Auth0 user through the Management API. Without this it falls back to people already in this app.
+
+1. Auth0 → Applications → **Create Application** → *Machine to Machine*, e.g. "FantasyPlayoffs user lookup".
+2. Authorize it for **Auth0 Management API** with only the `read:users` scope.
+3. Put its Client ID and Secret in `.env.local` and in Vercel (Production and Preview) as `AUTH0_MGMT_CLIENT_ID` and `AUTH0_MGMT_CLIENT_SECRET`.
 
 ## Deployment and migrations
 

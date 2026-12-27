@@ -19,7 +19,7 @@ export const DEFAULT_SETTINGS_FORM: SettingsForm = {
   waiverDeadlineTime: '19:00',
 };
 
-const input = 'w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900';
+const input = 'w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900';
 const label = 'block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1';
 
 /** Draft rounds for every league; pick clock and waiver settings for knockout leagues. */

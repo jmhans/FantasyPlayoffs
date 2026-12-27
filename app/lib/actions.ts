@@ -3,6 +3,7 @@
 import { db } from './db';
 import { participants, rosterEntries, weeklyScores, seasons, leagueMembers } from './db/schema';
 import { and, eq, sql } from 'drizzle-orm';
+import { currentUser } from './require-auth';
 
 // Participant actions
 export async function getParticipants() {
@@ -143,8 +144,13 @@ export async function getStandings(leagueId: number) {
   }
 }
 
-export async function claimParticipantAccount(participantId: number, auth0Id: string) {
+// The claimer is whoever is logged in; the second argument is ignored (kept for existing callers).
+export async function claimParticipantAccount(participantId: number, _auth0IdFromBrowser?: string) {
   try {
+    const user = await currentUser();
+    if (!user) return { error: 'You must be logged in to claim an account' };
+    const auth0Id = user.sub;
+
     // Check if this auth0Id is already claimed
     const existing = await db
       .select()
