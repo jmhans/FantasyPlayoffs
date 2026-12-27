@@ -6,8 +6,6 @@ import { useUser } from '@auth0/nextjs-auth0/client';
 import { lusitana } from '@/app/ui/fonts';
 import { getStandings, claimParticipantAccount } from '@/app/lib/actions';
 import { getLeagues, getDefaultLeagueId } from '@/app/lib/league-actions';
-import { isAdmin } from '@/app/lib/auth-utils';
-import UserDisplay from '@/app/ui/user-display';
 
 interface Participant {
   participantId: number;
@@ -25,7 +23,6 @@ export default function Home() {
   const [standings, setStandings] = useState<Participant[]>([]);
   const [claiming, setClaiming] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [leagueId, setLeagueId] = useState<number | null>(null);
   const [leagueOptions, setLeagueOptions] = useState<LeagueOption[]>([]);
 
@@ -57,7 +54,6 @@ export default function Home() {
     window.history.replaceState(null, '', `/?league=${id}`);
   };
 
-  const draftHref = leagueId ? `/draft?league=${leagueId}` : '/draft';
   const isKnockoutLeague = leagueOptions.find((l) => l.id === leagueId)?.type === 'knockout';
   const teamHref = (participantId: number) =>
     isKnockoutLeague
@@ -86,14 +82,8 @@ export default function Home() {
   };
 
   return (
-    <main className="flex min-h-screen flex-col p-6 bg-white dark:bg-gray-900">
-      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 dark:bg-blue-600 p-4 md:h-52">
-        <h1 className={`${lusitana.className} text-white text-3xl md:text-5xl`}>
-          Fantasy Playoffs
-        </h1>
-      </div>
-      
-      <div className="mt-4 flex items-center justify-between gap-2 md:mt-8">
+    <main className="flex flex-col p-6 bg-white dark:bg-gray-900">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className={`${lusitana.className} text-2xl dark:text-white`}>Standings</h2>
           {leagueOptions.length > 0 && (
@@ -110,114 +100,6 @@ export default function Home() {
           )}
         </div>
         
-        {/* Desktop Navigation */}
-        <div className="hidden md:flex gap-2 items-center">
-          <Link
-            href="/leagues"
-            className="flex h-10 items-center rounded-lg bg-gray-700 px-4 text-sm font-medium text-white transition-colors hover:bg-gray-600"
-          >
-            Leagues
-          </Link>
-          <Link
-            href={draftHref}
-            className="flex h-10 items-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500"
-          >
-            Draft
-          </Link>
-          <Link
-            href="/scores"
-            className="flex h-10 items-center rounded-lg bg-purple-600 px-4 text-sm font-medium text-white transition-colors hover:bg-purple-500"
-          >
-            Live Scores
-          </Link>
-          {user && isAdmin(user) && (
-            <Link
-              href="/admin"
-              className="flex h-10 items-center rounded-lg bg-orange-600 px-4 text-sm font-medium text-white transition-colors hover:bg-orange-500"
-            >
-              Admin
-            </Link>
-          )}
-          {user && (
-            <Link
-              href="/participants/create"
-              className="flex h-10 items-center rounded-lg bg-green-600 px-4 text-sm font-medium text-white transition-colors hover:bg-green-500"
-            >
-              Add Participant
-            </Link>
-          )}
-          <UserDisplay />
-        </div>
-
-        {/* Mobile Navigation */}
-        <div className="md:hidden flex items-center gap-2">
-          <UserDisplay />
-          <div className="relative">
-            <button
-              onClick={() => setMenuOpen(!menuOpen)}
-              className="flex h-10 w-10 items-center justify-center rounded-lg bg-gray-200 hover:bg-gray-300 transition-colors"
-              aria-label="Menu"
-            >
-              <svg
-                className="h-6 w-6"
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path d="M4 6h16M4 12h16M4 18h16"></path>
-              </svg>
-            </button>
-            
-            {menuOpen && (
-              <div className="absolute right-0 mt-2 w-48 rounded-md shadow-lg bg-white dark:bg-gray-800 ring-1 ring-black dark:ring-gray-700 ring-opacity-5 z-10">
-                <div className="py-1" role="menu">
-                  <Link
-                    href="/leagues"
-                    className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    Leagues
-                  </Link>
-                  <Link
-                    href={draftHref}
-                    className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    Draft
-                  </Link>
-                  <Link
-                    href="/scores"
-                    className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    Live Scores
-                  </Link>
-                  {user && isAdmin(user) && (
-                    <Link
-                      href="/admin"
-                      className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      Admin
-                    </Link>
-                  )}
-                  {user && (
-                    <Link
-                      href="/participants/create"
-                      className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      Add Participant
-                    </Link>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
       </div>
 
       {error && (

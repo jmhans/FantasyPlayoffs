@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { lusitana } from '@/app/ui/fonts';
-import UserDisplay from '@/app/ui/user-display';
 import {
   getLeague,
   joinLeague,
@@ -91,7 +90,7 @@ export default function LeaguePage() {
   const preDraft = league.status === 'open' || league.status === 'locked';
 
   return (
-    <main className="flex min-h-screen flex-col p-6 bg-white dark:bg-gray-900">
+    <main className="flex flex-col p-6 bg-white dark:bg-gray-900">
       <div className="flex items-start justify-between gap-2">
         <div>
           <Link href="/leagues" className="text-sm text-blue-600">← Leagues</Link>
@@ -101,7 +100,6 @@ export default function LeaguePage() {
             <LeagueBadges type={league.type} status={league.status} />
           </div>
         </div>
-        <UserDisplay />
       </div>
 
       {error && <p className="mt-4 rounded-md bg-red-50 p-4 text-sm text-red-800">{error}</p>}

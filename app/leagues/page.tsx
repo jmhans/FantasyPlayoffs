@@ -3,8 +3,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { lusitana } from '@/app/ui/fonts';
-import HomeButton from '@/app/ui/home-button';
-import UserDisplay from '@/app/ui/user-display';
 import { getLeagues } from '@/app/lib/league-actions';
 import { LeagueBadges } from '@/app/leagues/league-badges';
 
@@ -26,7 +24,7 @@ export default function LeaguesPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col p-6 bg-white dark:bg-gray-900">
+    <main className="flex flex-col p-6 bg-white dark:bg-gray-900">
       <div className="flex items-center justify-between gap-2">
         <h1 className={`${lusitana.className} text-3xl dark:text-white`}>Leagues</h1>
         <div className="flex items-center gap-2">
@@ -38,8 +36,6 @@ export default function LeaguesPage() {
               Create league
             </Link>
           )}
-          <UserDisplay />
-          <HomeButton className="border border-gray-200" />
         </div>
       </div>
 

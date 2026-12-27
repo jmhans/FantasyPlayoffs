@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import { lusitana } from '@/app/ui/fonts';
 import { isAdmin } from '@/app/lib/auth-utils';
-import HomeButton from '@/app/ui/home-button';
 
 export default function AdminPage() {
   const { user, isLoading } = useUser();
@@ -12,7 +11,7 @@ export default function AdminPage() {
 
   if (isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center">
+      <main className="flex items-center justify-center">
         <p className="text-gray-600">Loading...</p>
       </main>
     );
@@ -20,13 +19,12 @@ export default function AdminPage() {
 
   if (!user || !userIsAdmin) {
     return (
-      <main className="flex min-h-screen flex-col p-6">
-        <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-32">
+      <main className="flex flex-col p-6">
+        <div className="flex shrink-0 items-end">
           <div className="flex items-center justify-between w-full">
-            <h1 className={`${lusitana.className} text-white text-3xl md:text-4xl`}>
+            <h1 className={`${lusitana.className} text-2xl text-gray-900 dark:text-white md:text-3xl`}>
               Admin Dashboard
             </h1>
-            <HomeButton />
           </div>
         </div>
 
@@ -39,14 +37,13 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col p-6">
-      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-32">
+    <main className="flex flex-col p-6">
+      <div className="flex shrink-0 items-end">
         <div className="flex items-center justify-between w-full">
-          <h1 className={`${lusitana.className} text-white text-2xl md:text-4xl`}>
+          <h1 className={`${lusitana.className} text-2xl text-gray-900 dark:text-white md:text-3xl`}>
             <span className="md:hidden">Admin</span>
             <span className="hidden md:inline">Admin Dashboard</span>
           </h1>
-          <HomeButton />
         </div>
       </div>
 

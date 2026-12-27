@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import { lusitana } from '@/app/ui/fonts';
-import HomeButton from '@/app/ui/home-button';
 import { getCurrentDraft, getDraftPicks, makeDraftPick, getCurrentPicker, tickDraft } from '@/app/lib/draft-actions';
 import { eligiblePositions, isAsleep, sleepWindow } from '@/app/lib/knockout/rules';
 import { searchPlayers } from '@/app/lib/player-actions';
@@ -210,15 +209,14 @@ export default function DraftBoardPage() {
 
   if (!draft) {
     return (
-      <main className="flex min-h-screen flex-col p-6">
-        <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-32">
-          <h1 className={`${lusitana.className} text-white text-3xl md:text-4xl`}>
+      <main className="flex flex-col p-6">
+        <div className="flex shrink-0 items-end">
+          <h1 className={`${lusitana.className} text-2xl text-gray-900 dark:text-white md:text-3xl`}>
             Draft Board
           </h1>
         </div>
         <div className="mt-6 rounded-lg bg-yellow-50 p-6 text-center">
           <p className="text-gray-600">No active draft found. Contact admin to create a draft.</p>
-          <HomeButton className="mt-4 bg-blue-600 text-white hover:bg-blue-500" />
         </div>
       </main>
     );
@@ -240,14 +238,13 @@ export default function DraftBoardPage() {
     : null;
 
   return (
-    <main className="flex min-h-screen flex-col p-6">
-      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-32">
+    <main className="flex flex-col p-6">
+      <div className="flex shrink-0 items-end">
         <div className="flex items-center justify-between w-full">
-          <h1 className={`${lusitana.className} text-white text-2xl md:text-4xl`}>
+          <h1 className={`${lusitana.className} text-2xl text-gray-900 dark:text-white md:text-3xl`}>
             <span className="md:hidden">Draft - Rd {Math.min(draft.currentRound, draft.totalRounds)}</span>
             <span className="hidden md:inline">{draft.league?.name ?? 'Draft Board'} - Round {Math.min(draft.currentRound, draft.totalRounds)}/{draft.totalRounds}</span>
           </h1>
-          <HomeButton />
         </div>
       </div>
 

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { lusitana } from '@/app/ui/fonts';
-import UserDisplay from '@/app/ui/user-display';
 import { getLineup, setLineupSlot } from '@/app/lib/lineup-actions';
 import { slotAccepts } from '@/app/lib/knockout/rules';
 
@@ -56,7 +55,7 @@ export default function LineupPage() {
   const everyone = [...data.starters.flatMap((s) => (s.player ? [s.player] : [])), ...data.bench];
 
   return (
-    <main className="flex min-h-screen flex-col p-6 bg-white dark:bg-gray-900">
+    <main className="flex flex-col p-6 bg-white dark:bg-gray-900">
       <div className="flex items-start justify-between gap-2">
         <div>
           <Link href={`/leagues/${leagueId}`} className="text-sm text-blue-600">← {data.league.name}</Link>
@@ -65,7 +64,6 @@ export default function LineupPage() {
             <p className="mt-1 text-sm text-red-700">Knocked out after the {data.weeks.find((w) => w.week === data.team.eliminatedWeek)?.label} round.</p>
           )}
         </div>
-        <UserDisplay />
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">

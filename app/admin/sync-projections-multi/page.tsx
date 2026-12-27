@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { syncMultipleWeeks } from '@/app/lib/projections-actions';
-import HomeButton from '@/app/ui/home-button';
 
 export default function SyncProjectionsMultiPage() {
   const [syncing, setSyncing] = useState(false);
@@ -38,9 +37,6 @@ export default function SyncProjectionsMultiPage() {
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
-      <div className="mb-6">
-        <HomeButton />
-      </div>
       
       <h1 className="text-3xl font-bold mb-6">Sync Projections (Multiple Weeks)</h1>
       

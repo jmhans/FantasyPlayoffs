@@ -59,7 +59,7 @@ export default function NewLeaguePage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col p-6 bg-white dark:bg-gray-900">
+    <main className="flex flex-col p-6 bg-white dark:bg-gray-900">
       <Link href="/leagues" className="text-sm text-blue-600">← Leagues</Link>
       <h1 className={`${lusitana.className} mt-2 text-3xl dark:text-white`}>New league</h1>
 

@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { notFound, useParams } from 'next/navigation';
 import { lusitana } from '@/app/ui/fonts';
 import { getParticipantById, getRosterWithScores } from '@/app/lib/actions';
-import HomeButton from '@/app/ui/home-button';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import { isAdmin } from '@/app/lib/auth-utils';
 
@@ -59,7 +58,7 @@ export default function RosterPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen flex-col p-6">
+      <main className="flex flex-col p-6">
         <div className="flex justify-center items-center h-screen">
           <div className="text-gray-600">Loading...</div>
         </div>
@@ -72,10 +71,10 @@ export default function RosterPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col p-6">
-      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-32">
+    <main className="flex flex-col p-6">
+      <div className="flex shrink-0 items-end">
         <div className="flex items-center justify-between w-full">
-          <h1 className={`${lusitana.className} text-white text-3xl md:text-4xl`}>
+          <h1 className={`${lusitana.className} text-2xl text-gray-900 dark:text-white md:text-3xl`}>
             {participant.name}&apos;s Roster
           </h1>
           <div className="flex gap-2">
@@ -87,7 +86,6 @@ export default function RosterPage() {
                 Add Player
               </Link>
             )}
-            <HomeButton />
           </div>
         </div>
       </div>
