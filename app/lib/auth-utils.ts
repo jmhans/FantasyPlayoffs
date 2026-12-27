@@ -1,4 +1,4 @@
-import { UserProfile } from '@auth0/nextjs-auth0/client';
+import type { User as UserProfile } from '@auth0/nextjs-auth0/types';
 
 // Custom namespace for Auth0 custom claims
 // Must match what you set in Auth0 Action

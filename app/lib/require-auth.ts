@@ -1,4 +1,4 @@
-import { getSession } from '@auth0/nextjs-auth0';
+import { auth0 } from '@/app/lib/auth0';
 import { isAdmin } from '@/app/lib/auth-utils';
 import type { League } from '@/app/lib/db/schema';
 
@@ -6,7 +6,7 @@ export type SessionUser = { sub: string; name?: string; nickname?: string; email
 
 /** The logged-in user, checked on the server (never trust ids sent from the browser). */
 export async function currentUser(): Promise<SessionUser | null> {
-  const session = await getSession();
+  const session = await auth0.getSession();
   const user = session?.user;
   if (!user?.sub) return null;
   return {

@@ -1,6 +1,6 @@
 import '@/app/ui/global.css';
 import { inter } from '@/app/ui/fonts';
-import { UserProvider } from '@auth0/nextjs-auth0/client';
+import { Auth0Provider } from '@auth0/nextjs-auth0/client';
 
 export const metadata = {
   title: 'Fantasy Playoffs',
@@ -15,7 +15,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${inter.className} antialiased bg-white dark:bg-gray-900`}>
-        <UserProvider>{children}</UserProvider>
+        <Auth0Provider>{children}</Auth0Provider>
       </body>
     </html>
   );

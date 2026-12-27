@@ -5,13 +5,13 @@ import { rosterEntries, players, leagues } from '@/app/lib/db/schema';
 import { getOrCreateLeagueSeason, latestLeagueForParticipant } from '@/app/lib/league-season';
 import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { getSession } from '@auth0/nextjs-auth0';
+import { auth0 } from '@/app/lib/auth0';
 import { isAdmin } from '@/app/lib/auth-utils';
 
 export async function addPlayerToRoster(participantId: number, playerId: number, leagueId?: number) {
   try {
     // Check if user is admin
-    const session = await getSession();
+    const session = await auth0.getSession();
     if (!session?.user || !isAdmin(session.user)) {
       return { error: 'Unauthorized: Admin access required' };
     }
@@ -59,7 +59,7 @@ export async function addPlayerToRoster(participantId: number, playerId: number,
 export async function removePlayerFromRoster(rosterEntryId: number, participantId: number) {
   try {
     // Check if user is admin
-    const session = await getSession();
+    const session = await auth0.getSession();
     if (!session?.user || !isAdmin(session.user)) {
       return { error: 'Unauthorized: Admin access required' };
     }

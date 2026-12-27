@@ -121,7 +121,7 @@ export default function LeaguePage() {
           )}
           {league.status === 'open' && !viewer.loggedIn && (
             <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
-              <a href="/api/auth/login" className="text-blue-600">Log in</a> to join this league.
+              <a href="/auth/login" className="text-blue-600">Log in</a> to join this league.
             </p>
           )}
 
