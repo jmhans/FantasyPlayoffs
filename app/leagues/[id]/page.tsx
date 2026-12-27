@@ -18,6 +18,7 @@ import { LeagueBadges, DAYS } from '@/app/leagues/league-badges';
 import { SettingsFields, DEFAULT_SETTINGS_FORM, rosterSummary, type SettingsForm } from '@/app/leagues/settings-fields';
 import { rosterSize, rosterSlots, sleepWindow } from '@/app/lib/knockout/rules';
 import { AddTeam } from '@/app/leagues/[id]/add-team';
+import { KnockoutActivity } from '@/app/leagues/[id]/activity';
 
 type LeagueData = NonNullable<Awaited<ReturnType<typeof getLeague>>>;
 
@@ -144,7 +145,10 @@ export default function LeaguePage() {
                   {m.teamName && <p className="text-xs text-gray-500">{m.participantName}</p>}
                 </div>
                 <div className="flex items-center gap-2">
-                  {draft && (
+                  {draft && league.type === 'knockout' && (
+                    <Link href={`/leagues/${leagueId}/lineup?team=${m.participantId}`} className="text-sm text-blue-600">Lineup</Link>
+                  )}
+                  {draft && league.type !== 'knockout' && (
                     <Link href={`/roster/${m.participantId}?league=${leagueId}`} className="text-sm text-blue-600">Roster</Link>
                   )}
                   {m.isMe && league.status === 'open' && (
@@ -227,6 +231,12 @@ export default function LeaguePage() {
                 {draft && (
                   <Link href={`/?league=${leagueId}`} className={`${button} bg-blue-600 hover:bg-blue-500`}>Standings</Link>
                 )}
+                {league.type === 'knockout' && viewer.isMember && (league.status === 'in_season' || league.status === 'complete') && (
+                  <Link href={`/leagues/${leagueId}/lineup`} className={`${button} bg-purple-600 hover:bg-purple-500`}>My lineup</Link>
+                )}
+                {league.type === 'knockout' && (league.status === 'in_season' || league.status === 'complete') && (
+                  <Link href={`/leagues/${leagueId}/players`} className={`${button} bg-amber-600 hover:bg-amber-500`}>Players</Link>
+                )}
               </div>
 
               {viewer.canManage && (
@@ -277,6 +287,8 @@ export default function LeaguePage() {
           )}
         </div>
       </div>
+
+      {league.type === 'knockout' && draft && <KnockoutActivity leagueId={leagueId} />}
     </main>
   );
 }

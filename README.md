@@ -86,7 +86,21 @@ The application uses the following main tables:
 3. The commissioner closes signups, then **Start draft** — random order of the members, snake rounds. Knockout drafts show a pick clock. The commissioner can pick for any team, restart or delete the draft until the season starts.
 4. When the last pick is made the league moves to *in season*; standings are on the home page (`/?league=<id>`).
 
-Still to build for Knockout: enforcing the pick clock (auto-skip/autopick), weekly elimination, waiver claims and processing, roster position slots.
+### Knockout rules (as built)
+
+- **Roster:** QB, RB, WR, TE, 2 FLEX (RB/WR/TE), 4 bench — 10 draft rounds. Only QB/RB/WR/TE are draftable; no position limits.
+- **Draft clock:** each pick gets the league's pick hours (default 2) of *awake* time — the clock pauses 10 pm–7 am US Central. Anyone may still pick overnight. When a clock runs out the system autopicks: an empty starting slot first, then best available (projection, last season's average, name).
+- **Lineups:** each week a team starts QB, RB, WR, TE and 2 FLEX; only starters score. Each player locks at his own game's kickoff. A team that never sets a lineup gets last week's starters, then its best players.
+- **Weekly cut:** Tuesday 6:00 am CT after a week's last game is final, stats are synced and the lowest starter score is knocked out. Tie: lower season total goes; still tied, the commissioner picks on the league page. Weeks: Wild Card, Divisional, Conference, Super Bowl (the Pro Bowl week is skipped).
+- **Waivers:** the cut team's players sit on waivers until Wednesday 7 pm CT. Sealed bids from the league's budget (default $100, $0 allowed); highest wins, equal bids go to the earliest. A full roster must name a drop. Unclaimed players, dropped players and everyone undrafted are free agents: first come, first served for $0 until their game kicks off.
+
+### Scheduler
+
+The draft clock, the Tuesday cut and Wednesday waivers run from `/api/cron/knockout`, which a GitHub Actions workflow (`.github/workflows/knockout-cron.yml`) calls every 10 minutes. (The draft board also runs due autopicks whenever someone has it open.) Setup, once:
+
+1. Make a long random secret. Add it in Vercel (Production) as `CRON_SECRET`.
+2. In GitHub → repo Settings → Secrets and variables → Actions: secret `CRON_SECRET` (same value) and variable `APP_URL` = `https://fantasyplayofffootball.vercel.app`.
+3. Scheduled workflows only run from the default branch, so this starts once merged to `main`. Run it by hand from the Actions tab to check (it should return `{"ok":true,...}`).
 
 ### Auth0 user lookup (for "Add a team")
 

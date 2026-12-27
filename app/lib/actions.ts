@@ -1,7 +1,8 @@
 'use server';
 
 import { db } from './db';
-import { participants, rosterEntries, weeklyScores, seasons, leagueMembers } from './db/schema';
+import { participants, rosterEntries, weeklyScores, seasons, leagueMembers, leagues } from './db/schema';
+import { knockoutScores } from './knockout/lineup';
 import { and, eq, sql } from 'drizzle-orm';
 import { currentUser } from './require-auth';
 
@@ -115,9 +116,33 @@ export async function getRosterWithScores(participantId: number, leagueId?: numb
   }
 }
 
+// Knockout: starters' points per playoff week; teams still alive first, then the most recently cut
+async function knockoutStandings(league: typeof leagues.$inferSelect) {
+  const scores = await knockoutScores(league);
+  const names = await db
+    .select({ participantId: participants.id, name: participants.name, teamName: leagueMembers.teamName, auth0Id: participants.auth0Id })
+    .from(leagueMembers)
+    .innerJoin(participants, eq(leagueMembers.participantId, participants.id))
+    .where(eq(leagueMembers.leagueId, league.id));
+  const byId = new Map(names.map((n) => [n.participantId, n]));
+  return scores
+    .map((s) => ({
+      participantId: s.participantId,
+      participantName: byId.get(s.participantId)?.teamName || byId.get(s.participantId)?.name || '',
+      auth0Id: byId.get(s.participantId)?.auth0Id ?? null,
+      eliminatedWeek: s.eliminatedWeek,
+      totalPoints: s.total,
+      weeks: s.weeks,
+    }))
+    .sort((a, b) => (b.eliminatedWeek ?? 99) - (a.eliminatedWeek ?? 99) || b.totalPoints - a.totalPoints);
+}
+
 // Standings for one league: each member's playoff points (NFL weeks 19-23) from their roster in that league
 export async function getStandings(leagueId: number) {
   try {
+    const [league] = await db.select().from(leagues).where(eq(leagues.id, leagueId)).limit(1);
+    if (league?.type === 'knockout') return knockoutStandings(league);
+
     const totalPoints = sql<number>`COALESCE(SUM(CASE WHEN ${weeklyScores.week} >= 19 AND ${weeklyScores.week} <= 23 THEN ${weeklyScores.points} ELSE 0 END), 0)`;
     const result = await db
       .select({

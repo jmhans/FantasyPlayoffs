@@ -71,6 +71,13 @@
       "when": 1798392988450,
       "tag": "0009_leagues",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798398539069,
+      "tag": "0010_knockout_season",
+      "breakpoints": true
     }
   ]
 }

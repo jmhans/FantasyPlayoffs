@@ -17,7 +17,7 @@ interface Participant {
   totalPoints: number;
 }
 
-type LeagueOption = { id: number; name: string; seasonYear: number };
+type LeagueOption = { id: number; name: string; seasonYear: number; type: string };
 
 export default function Home() {
   const { user } = useUser();
@@ -33,7 +33,7 @@ export default function Home() {
     (async () => {
       const fromUrl = parseInt(new URLSearchParams(window.location.search).get('league') ?? '');
       const [{ leagues }, fallback] = await Promise.all([getLeagues(), getDefaultLeagueId()]);
-      setLeagueOptions(leagues.map((l) => ({ id: l.id, name: l.name, seasonYear: l.seasonYear })));
+      setLeagueOptions(leagues.map((l) => ({ id: l.id, name: l.name, seasonYear: l.seasonYear, type: l.type })));
       setLeagueId(leagues.some((l) => l.id === fromUrl) ? fromUrl : fallback);
     })().catch((err) => console.error('Error loading leagues:', err));
   }, []);
@@ -57,6 +57,11 @@ export default function Home() {
   };
 
   const draftHref = leagueId ? `/draft?league=${leagueId}` : '/draft';
+  const isKnockoutLeague = leagueOptions.find((l) => l.id === leagueId)?.type === 'knockout';
+  const teamHref = (participantId: number) =>
+    isKnockoutLeague
+      ? `/leagues/${leagueId}/lineup?team=${participantId}`
+      : `/roster/${participantId}${leagueId ? `?league=${leagueId}` : ''}`;
 
   const handleClaimAccount = async (participantId: number) => {
     if (!user?.sub) {
@@ -268,7 +273,7 @@ export default function Home() {
                     <td className="whitespace-nowrap py-3 pl-6 pr-3">
                       <div className="flex justify-end gap-3">
                         <Link
-                          href={`/roster/${participant.participantId}${leagueId ? `?league=${leagueId}` : ''}`}
+                          href={teamHref(participant.participantId)}
                           className="rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 p-2 text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-gray-600"
                         >
                           View Roster
@@ -314,7 +319,7 @@ export default function Home() {
                       </p>
                     </div>
                     <Link
-                      href={`/roster/${participant.participantId}${leagueId ? `?league=${leagueId}` : ''}`}
+                      href={teamHref(participant.participantId)}
                       className="rounded-md border border-gray-300 dark:border-gray-500 bg-white dark:bg-gray-600 px-3 py-1.5 text-sm text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-gray-500 whitespace-nowrap"
                     >
                       View Roster
