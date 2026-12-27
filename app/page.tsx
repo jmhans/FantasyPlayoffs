@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import { lusitana } from '@/app/ui/fonts';
 import { getStandings, claimParticipantAccount } from '@/app/lib/actions';
+import { getLeagues, getDefaultLeagueId } from '@/app/lib/league-actions';
 import { isAdmin } from '@/app/lib/auth-utils';
 import UserDisplay from '@/app/ui/user-display';
 
@@ -12,8 +13,12 @@ interface Participant {
   participantId: number;
   participantName: string;
   auth0Id: string | null;
+  eliminatedWeek: number | null;
   totalPoints: number;
+  champion?: boolean;
 }
+
+type LeagueOption = { id: number; name: string; seasonYear: number; type: string };
 
 export default function Home() {
   const { user } = useUser();
@@ -21,21 +26,43 @@ export default function Home() {
   const [claiming, setClaiming] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [leagueId, setLeagueId] = useState<number | null>(null);
+  const [leagueOptions, setLeagueOptions] = useState<LeagueOption[]>([]);
 
+  // Which league's standings: ?league=<id>, else the newest league that has drafted
   useEffect(() => {
-    loadStandings();
+    (async () => {
+      const fromUrl = parseInt(new URLSearchParams(window.location.search).get('league') ?? '');
+      const [{ leagues }, fallback] = await Promise.all([getLeagues(), getDefaultLeagueId()]);
+      setLeagueOptions(leagues.map((l) => ({ id: l.id, name: l.name, seasonYear: l.seasonYear, type: l.type })));
+      setLeagueId(leagues.some((l) => l.id === fromUrl) ? fromUrl : fallback);
+    })().catch((err) => console.error('Error loading leagues:', err));
   }, []);
 
-  const loadStandings = async () => {
+  const loadStandings = useCallback(async () => {
+    if (!leagueId) return;
     try {
-      console.log('[Client] Loading standings...');
-      const data = await getStandings();
-      console.log('[Client] Received data:', data);
-      setStandings(data);
+      setStandings(await getStandings(leagueId));
     } catch (err) {
       console.error('Error loading standings:', err);
     }
+  }, [leagueId]);
+
+  useEffect(() => {
+    loadStandings();
+  }, [loadStandings]);
+
+  const chooseLeague = (id: number) => {
+    setLeagueId(id);
+    window.history.replaceState(null, '', `/?league=${id}`);
   };
+
+  const draftHref = leagueId ? `/draft?league=${leagueId}` : '/draft';
+  const isKnockoutLeague = leagueOptions.find((l) => l.id === leagueId)?.type === 'knockout';
+  const teamHref = (participantId: number) =>
+    isKnockoutLeague
+      ? `/leagues/${leagueId}/lineup?team=${participantId}`
+      : `/roster/${participantId}${leagueId ? `?league=${leagueId}` : ''}`;
 
   const handleClaimAccount = async (participantId: number) => {
     if (!user?.sub) {
@@ -67,12 +94,32 @@ export default function Home() {
       </div>
       
       <div className="mt-4 flex items-center justify-between gap-2 md:mt-8">
-        <h2 className={`${lusitana.className} text-2xl dark:text-white`}>Participants</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className={`${lusitana.className} text-2xl dark:text-white`}>Standings</h2>
+          {leagueOptions.length > 0 && (
+            <select
+              aria-label="League"
+              value={leagueId ?? ''}
+              onChange={(e) => chooseLeague(parseInt(e.target.value))}
+              className="rounded-md border border-gray-300 bg-white px-2 py-1 text-sm text-gray-900"
+            >
+              {leagueOptions.map((l) => (
+                <option key={l.id} value={l.id}>{l.name}</option>
+              ))}
+            </select>
+          )}
+        </div>
         
         {/* Desktop Navigation */}
         <div className="hidden md:flex gap-2 items-center">
           <Link
-            href="/draft"
+            href="/leagues"
+            className="flex h-10 items-center rounded-lg bg-gray-700 px-4 text-sm font-medium text-white transition-colors hover:bg-gray-600"
+          >
+            Leagues
+          </Link>
+          <Link
+            href={draftHref}
             className="flex h-10 items-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500"
           >
             Draft
@@ -128,7 +175,14 @@ export default function Home() {
               <div className="absolute right-0 mt-2 w-48 rounded-md shadow-lg bg-white dark:bg-gray-800 ring-1 ring-black dark:ring-gray-700 ring-opacity-5 z-10">
                 <div className="py-1" role="menu">
                   <Link
-                    href="/draft"
+                    href="/leagues"
+                    className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Leagues
+                  </Link>
+                  <Link
+                    href={draftHref}
                     className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
                     onClick={() => setMenuOpen(false)}
                   >
@@ -203,6 +257,12 @@ export default function Home() {
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">
                       {participant.participantName}
+                      {participant.champion && <span className="ml-2" title="Champion">🏆</span>}
+                      {participant.eliminatedWeek && (
+                        <span className="ml-2 inline-flex items-center rounded-full bg-gray-200 dark:bg-gray-600 px-2 py-0.5 text-xs font-medium text-gray-700 dark:text-gray-200">
+                          Out wk {participant.eliminatedWeek}
+                        </span>
+                      )}
                       {!participant.auth0Id && (
                         <span className="ml-2 inline-flex items-center rounded-full bg-gray-100 dark:bg-gray-600 px-2 py-0.5 text-xs font-medium text-gray-800 dark:text-gray-200">
                           Unclaimed
@@ -215,7 +275,7 @@ export default function Home() {
                     <td className="whitespace-nowrap py-3 pl-6 pr-3">
                       <div className="flex justify-end gap-3">
                         <Link
-                          href={`/roster/${participant.participantId}`}
+                          href={teamHref(participant.participantId)}
                           className="rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 p-2 text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-gray-600"
                         >
                           View Roster
@@ -261,7 +321,7 @@ export default function Home() {
                       </p>
                     </div>
                     <Link
-                      href={`/roster/${participant.participantId}`}
+                      href={teamHref(participant.participantId)}
                       className="rounded-md border border-gray-300 dark:border-gray-500 bg-white dark:bg-gray-600 px-3 py-1.5 text-sm text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-gray-500 whitespace-nowrap"
                     >
                       View Roster

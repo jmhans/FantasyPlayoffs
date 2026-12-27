@@ -16,6 +16,8 @@ export default defineConfig({
     url: process.env.POSTGRES_URL,
   },
   schemaFilter: ['fantasy_playoffs'], // Only work with fantasy_playoffs schema
+  // Same history table as scripts/migrate.ts (the shared drizzle.__drizzle_migrations belongs to another app)
+  migrations: { schema: 'fantasy_playoffs', table: '__drizzle_migrations' },
   verbose: true,
   strict: true,
 });

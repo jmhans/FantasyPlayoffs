@@ -46,7 +46,8 @@ export default function RosterPage() {
         notFound();
       }
 
-      const rosterData = await getRosterWithScores(id);
+      const leagueParam = parseInt(new URLSearchParams(window.location.search).get('league') ?? '');
+      const rosterData = await getRosterWithScores(id, Number.isNaN(leagueParam) ? undefined : leagueParam);
       
       setParticipant(participantData);
       setRosterWithScores(rosterData);
@@ -80,7 +81,7 @@ export default function RosterPage() {
           <div className="flex gap-2">
             {user && isAdmin(user) && (
               <Link
-                href={`/roster/${id}/add-player`}
+                href={`/roster/${id}/add-player${typeof window !== 'undefined' ? window.location.search : ''}`}
                 className="flex h-10 items-center rounded-lg bg-green-600 px-4 text-sm font-medium text-white transition-colors hover:bg-green-500"
               >
                 Add Player

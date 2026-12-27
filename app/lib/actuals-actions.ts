@@ -19,9 +19,12 @@ async function fetchESPNWeeklyStats(season: number, week: number) {
   try {
     // First, get all games for this week
     // ESPN API format: seasontype=2 for regular season, seasontype=3 for playoffs
+    // Playoff weeks are stored as NFL weeks 19-23, but ESPN numbers them 1-5 within seasontype 3,
+    // and `dates` pins the season (without it ESPN answers for the current one)
     const seasontype = week <= 18 ? 2 : 3;
+    const espnWeek = week <= 18 ? week : week - 18;
     const scoreboardResponse = await fetch(
-      `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=${seasontype}&week=${week}`,
+      `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=${seasontype}&week=${espnWeek}&dates=${season}`,
       { cache: 'no-store' }
     );
     

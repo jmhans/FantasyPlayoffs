@@ -1,0 +1,25 @@
+# Runs the Knockout league's scheduled work (autopicks when a pick clock runs out, the Tuesday
+# cut, Wednesday waivers) by calling the app every 10 minutes. GitHub may delay scheduled runs
+# by a few minutes; the draft board also runs due autopicks whenever someone has it open.
+#
+# Setup: repository secret CRON_SECRET (same value as the Vercel env var CRON_SECRET) and
+# repository variable APP_URL (e.g. https://fantasyplayofffootball.vercel.app).
+name: knockout-cron
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Run due Knockout work
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ] || [ -z "$APP_URL" ]; then echo "CRON_SECRET / APP_URL not configured; skipping"; exit 0; fi
+          curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/knockout"

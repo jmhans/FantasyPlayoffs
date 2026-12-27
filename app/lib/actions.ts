@@ -1,8 +1,10 @@
 'use server';
 
 import { db } from './db';
-import { participants, rosterEntries, weeklyScores } from './db/schema';
-import { eq, sql } from 'drizzle-orm';
+import { participants, rosterEntries, weeklyScores, seasons, leagueMembers, leagues, leagueWeeks } from './db/schema';
+import { knockoutScores } from './knockout/lineup';
+import { and, eq, sql } from 'drizzle-orm';
+import { currentUser } from './require-auth';
 
 // Participant actions
 export async function getParticipants() {
@@ -60,7 +62,7 @@ function mapNFLWeekToPlayoffWeek(nflWeek: number): number | null {
 }
 
 // Get complete roster with scores for a participant
-export async function getRosterWithScores(participantId: number) {
+export async function getRosterWithScores(participantId: number, leagueId?: number) {
   try {
     const roster = await db
       .select({
@@ -72,8 +74,13 @@ export async function getRosterWithScores(participantId: number) {
         points: weeklyScores.points,
       })
       .from(rosterEntries)
+      .innerJoin(seasons, eq(rosterEntries.seasonId, seasons.id))
       .leftJoin(weeklyScores, eq(rosterEntries.id, weeklyScores.rosterEntryId))
-      .where(eq(rosterEntries.participantId, participantId));
+      .where(
+        leagueId
+          ? and(eq(rosterEntries.participantId, participantId), eq(seasons.leagueId, leagueId))
+          : eq(rosterEntries.participantId, participantId),
+      );
 
     // Organize data by roster entry with weekly scores
     const rosterMap = new Map();
@@ -109,40 +116,79 @@ export async function getRosterWithScores(participantId: number) {
   }
 }
 
-// Get participant standings
-export async function getStandings() {
+// Knockout: starters' points per playoff week; teams still alive first, then the most recently cut
+async function knockoutStandings(league: typeof leagues.$inferSelect) {
+  const scores = await knockoutScores(league);
+  const names = await db
+    .select({ participantId: participants.id, name: participants.name, teamName: leagueMembers.teamName, auth0Id: participants.auth0Id })
+    .from(leagueMembers)
+    .innerJoin(participants, eq(leagueMembers.participantId, participants.id))
+    .where(eq(leagueMembers.leagueId, league.id));
+  const byId = new Map(names.map((n) => [n.participantId, n]));
+  // Super Bowl week decides the champion; list champions first once the season is complete
+  const [finalWeek] = await db
+    .select({ note: leagueWeeks.note })
+    .from(leagueWeeks)
+    .where(and(eq(leagueWeeks.leagueId, league.id), eq(leagueWeeks.week, 23)));
+  const champions = finalWeek?.note?.startsWith('champion:') ? finalWeek.note.slice(9).split(',').map(Number) : [];
+  return scores
+    .map((s) => ({
+      participantId: s.participantId,
+      participantName: byId.get(s.participantId)?.teamName || byId.get(s.participantId)?.name || '',
+      auth0Id: byId.get(s.participantId)?.auth0Id ?? null,
+      eliminatedWeek: s.eliminatedWeek,
+      totalPoints: s.total,
+      weeks: s.weeks,
+    }))
+    .map((row) => ({ ...row, champion: champions.includes(row.participantId) }))
+    .sort(
+      (a, b) =>
+        Number(b.champion) - Number(a.champion) ||
+        (b.eliminatedWeek ?? 99) - (a.eliminatedWeek ?? 99) ||
+        (champions.length ? (b.weeks[23] ?? 0) - (a.weeks[23] ?? 0) : 0) ||
+        b.totalPoints - a.totalPoints,
+    );
+}
+
+// Standings for one league: each member's playoff points (NFL weeks 19-23) from their roster in that league
+export async function getStandings(leagueId: number) {
   try {
-    console.log('[getStandings] Starting query...');
+    const [league] = await db.select().from(leagues).where(eq(leagues.id, leagueId)).limit(1);
+    if (league?.type === 'knockout') return knockoutStandings(league);
+
+    const totalPoints = sql<number>`COALESCE(SUM(CASE WHEN ${weeklyScores.week} >= 19 AND ${weeklyScores.week} <= 23 THEN ${weeklyScores.points} ELSE 0 END), 0)`;
     const result = await db
       .select({
         participantId: participants.id,
-        participantName: participants.name,
+        participantName: sql<string>`COALESCE(${leagueMembers.teamName}, ${participants.name})`,
         auth0Id: participants.auth0Id,
-        // Only sum playoff weeks (NFL weeks 19-23)
-        totalPoints: sql<number>`COALESCE(SUM(CASE WHEN ${weeklyScores.week} >= 19 AND ${weeklyScores.week} <= 23 THEN ${weeklyScores.points} ELSE 0 END), 0)`,
+        eliminatedWeek: leagueMembers.eliminatedWeek,
+        totalPoints,
       })
-      .from(participants)
-      .leftJoin(rosterEntries, eq(participants.id, rosterEntries.participantId))
+      .from(leagueMembers)
+      .innerJoin(participants, eq(leagueMembers.participantId, participants.id))
+      .leftJoin(seasons, and(eq(seasons.participantId, participants.id), eq(seasons.leagueId, leagueId)))
+      .leftJoin(rosterEntries, eq(rosterEntries.seasonId, seasons.id))
       .leftJoin(weeklyScores, eq(rosterEntries.id, weeklyScores.rosterEntryId))
-      .groupBy(participants.id, participants.name, participants.auth0Id)
-      .orderBy(sql`COALESCE(SUM(${weeklyScores.points}), 0) DESC`);
+      .where(eq(leagueMembers.leagueId, leagueId))
+      .groupBy(participants.id, participants.name, participants.auth0Id, leagueMembers.teamName, leagueMembers.eliminatedWeek)
+      .orderBy(sql`${totalPoints} DESC`);
 
-    console.log('[getStandings] Found', result.length, 'participants');
-    console.log('[getStandings] Sample:', result.slice(0, 2));
-
-    // Convert totalPoints to number (it comes as string from SQL aggregate)
-    return result.map(row => ({
-      ...row,
-      totalPoints: Number(row.totalPoints) || 0,
-    }));
+    // totalPoints comes back from the SQL aggregate as a string
+    return result.map((row) => ({ ...row, totalPoints: Number(row.totalPoints) || 0 }));
   } catch (error) {
     console.error('Failed to fetch standings:', error);
     throw new Error('Failed to fetch standings');
   }
 }
 
-export async function claimParticipantAccount(participantId: number, auth0Id: string) {
+// The claimer is whoever is logged in; the second argument is ignored (kept for existing callers).
+export async function claimParticipantAccount(participantId: number, _auth0IdFromBrowser?: string) {
   try {
+    const user = await currentUser();
+    if (!user) return { error: 'You must be logged in to claim an account' };
+    const auth0Id = user.sub;
+
     // Check if this auth0Id is already claimed
     const existing = await db
       .select()
