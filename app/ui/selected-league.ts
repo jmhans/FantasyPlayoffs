@@ -18,3 +18,9 @@ export function rememberLeague(id: number | null | undefined) {
   window.localStorage.setItem(KEY, String(id));
   window.dispatchEvent(new CustomEvent(LEAGUE_EVENT, { detail: id }));
 }
+
+/** Something about the selected league changed (e.g. a team was renamed): the menu reloads it. */
+export const LEAGUE_UPDATED_EVENT = 'fp:league-updated';
+export function notifyLeagueUpdated() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(LEAGUE_UPDATED_EVENT));
+}

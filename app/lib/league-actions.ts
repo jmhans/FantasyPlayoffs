@@ -397,3 +397,47 @@ export async function addLeagueMember(
   revalidatePath(`/leagues/${leagueId}`);
   return { success: true };
 }
+
+/** A team's name in a league, and whether the viewer may rename it (its owner or the commissioner). */
+export async function getTeamInLeague(leagueId: number, participantId: number) {
+  const user = await currentUser();
+  const league = await loadLeague(leagueId);
+  if (!league) return null;
+  const [m] = await db
+    .select({ teamName: leagueMembers.teamName, ownerName: participants.name, auth0Id: participants.auth0Id })
+    .from(leagueMembers)
+    .innerJoin(participants, eq(leagueMembers.participantId, participants.id))
+    .where(and(eq(leagueMembers.leagueId, leagueId), eq(leagueMembers.participantId, participantId)))
+    .limit(1);
+  if (!m) return null;
+  return {
+    leagueName: league.name,
+    name: m.teamName || m.ownerName,
+    ownerName: m.ownerName,
+    canRename: !!user && (m.auth0Id === user.sub || canManageLeague(user, league)),
+  };
+}
+
+/** Rename a team in a league: its owner, or the commissioner / a site admin. */
+export async function renameTeam(leagueId: number, participantId: number, teamName: string): Promise<Result<{ name: string }>> {
+  const user = await currentUser();
+  if (!user) return { error: 'Log in first.' };
+  const league = await loadLeague(leagueId);
+  if (!league) return { error: 'League not found.' };
+  const name = teamName?.trim();
+  if (!name) return { error: 'Give your team a name.' };
+  if (name.length > 40) return { error: 'Team name is too long (40 characters max).' };
+
+  const [m] = await db
+    .select({ id: leagueMembers.id, auth0Id: participants.auth0Id })
+    .from(leagueMembers)
+    .innerJoin(participants, eq(leagueMembers.participantId, participants.id))
+    .where(and(eq(leagueMembers.leagueId, leagueId), eq(leagueMembers.participantId, participantId)))
+    .limit(1);
+  if (!m) return { error: 'That team is not in this league.' };
+  if (m.auth0Id !== user.sub && !canManageLeague(user, league)) return { error: 'You can only rename your own team.' };
+
+  await db.update(leagueMembers).set({ teamName: name }).where(eq(leagueMembers.id, m.id));
+  revalidatePath(`/leagues/${leagueId}`);
+  return { success: true, name };
+}

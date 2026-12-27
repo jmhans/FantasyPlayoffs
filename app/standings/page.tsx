@@ -56,13 +56,9 @@ export default function StandingsPage() {
     loadStandings();
   }, [loadStandings]);
 
-  const chooseLeague = (id: number) => {
-    setLeagueId(id);
-    rememberLeague(id);
-    window.history.replaceState(null, '', `/standings?league=${id}`);
-  };
 
   const isKnockoutLeague = leagueOptions.find((l) => l.id === leagueId)?.type === 'knockout';
+  const leagueName = leagueOptions.find((l) => l.id === leagueId)?.name;
   const teamHref = (participantId: number) =>
     isKnockoutLeague
       ? `/leagues/${leagueId}/lineup?team=${participantId}`
@@ -92,20 +88,9 @@ export default function StandingsPage() {
   return (
     <main className="flex flex-col p-6 bg-white dark:bg-gray-900">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-baseline gap-3">
           <h2 className={`${lusitana.className} text-2xl dark:text-white`}>Standings</h2>
-          {leagueOptions.length > 0 && (
-            <select
-              aria-label="League"
-              value={leagueId ?? ''}
-              onChange={(e) => chooseLeague(parseInt(e.target.value))}
-              className="rounded-md border border-gray-300 bg-white px-2 py-1 text-sm text-gray-900"
-            >
-              {leagueOptions.map((l) => (
-                <option key={l.id} value={l.id}>{l.name}</option>
-              ))}
-            </select>
-          )}
+          {leagueName && <span className="text-sm font-medium text-blue-700 dark:text-blue-300">{leagueName}</span>}
         </div>
         
       </div>
