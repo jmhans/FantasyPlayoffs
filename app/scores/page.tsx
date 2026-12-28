@@ -4,7 +4,9 @@ import { useState, useEffect, useCallback, Fragment } from 'react';
 import Link from 'next/link';
 import { lusitana } from '@/app/ui/fonts';
 import { getLivePlayerStats } from '@/app/lib/scoring-actions';
-import HomeButton from '@/app/ui/home-button';
+import { getLeague, getDefaultLeagueId } from '@/app/lib/league-actions';
+import { PLAYOFF_WEEKS, WEEK_LABEL } from '@/app/lib/knockout/rules';
+import { rememberedLeague, rememberLeague } from '@/app/ui/selected-league';
 
 interface PlayerStats {
   playerId: number | null;
@@ -32,22 +34,35 @@ export default function ScoresPage() {
   const [error, setError] = useState<string | null>(null);
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
-  const [selectedWeek, setSelectedWeek] = useState<number | undefined>(18); // Default to week 18
+  const [selectedWeek, setSelectedWeek] = useState<number | undefined>(undefined); // undefined = live
+  // Which league's rostered players: ?league=<id>, else the selected league, else the default
+  const [league, setLeague] = useState<{ id: number; name: string; seasonYear: number } | null>(null);
   const [mounted, setMounted] = useState(false);
   
-  // NFL season year logic: If we're in Jan-July, use previous year (season started previous September)
-  const now = new Date();
-  const currentYear = now.getMonth() < 8 ? now.getFullYear() - 1 : now.getFullYear();
+  useEffect(() => {
+    (async () => {
+      const fromUrl = parseInt(new URLSearchParams(window.location.search).get('league') ?? '');
+      const id = !Number.isNaN(fromUrl) ? fromUrl : rememberedLeague() ?? (await getDefaultLeagueId());
+      const d = id ? await getLeague(id) : null;
+      if (!d) {
+        setError('No league found.');
+        setLoading(false);
+        return;
+      }
+      setLeague({ id: d.league.id, name: d.league.name, seasonYear: d.league.seasonYear });
+      rememberLeague(d.league.id);
+      window.history.replaceState(null, '', `/scores?league=${d.league.id}`);
+    })();
+  }, []);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
   const loadStats = useCallback(async () => {
+    if (!league) return;
     try {
-      console.log(`[Client] Loading stats for year ${currentYear}, week ${selectedWeek || 'live'}`);
-      const data = await getLivePlayerStats(currentYear, selectedWeek);
-      console.log(`[Client] Received ${data.length} player stats:`, data);
+      const data = await getLivePlayerStats(league.seasonYear, selectedWeek, league.id);
       setStats(data);
       setLastUpdate(new Date());
       setError(null);
@@ -57,7 +72,7 @@ export default function ScoresPage() {
     } finally {
       setLoading(false);
     }
-  }, [currentYear, selectedWeek]);
+  }, [league, selectedWeek]);
 
   useEffect(() => {
     loadStats();
@@ -101,14 +116,14 @@ export default function ScoresPage() {
   const sortedStats = [...stats].sort((a, b) => b.fantasyPoints - a.fantasyPoints);
 
   return (
-    <main className="flex min-h-screen flex-col p-6">
-      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-32">
+    <main className="flex flex-col p-6">
+      <div className="flex shrink-0 items-end">
         <div className="flex items-center justify-between w-full">
-          <h1 className={`${lusitana.className} text-white text-2xl md:text-4xl`}>
+          <h1 className={`${lusitana.className} text-2xl text-gray-900 dark:text-white md:text-3xl`}>
             <span className="md:hidden">Live Stats</span>
             <span className="hidden md:inline">Live Player Stats</span>
           </h1>
-          <HomeButton />
+          {league && <span className="ml-3 mr-auto self-center text-sm font-medium text-blue-700 dark:text-blue-300">{league.name}</span>}
         </div>
       </div>
 
@@ -136,12 +151,12 @@ export default function ScoresPage() {
                 setSelectedWeek(value === 'live' ? undefined : parseInt(value));
                 setLoading(true);
               }}
-              className="rounded-md border border-gray-300 px-3 py-1 text-sm focus:border-blue-500 focus:outline-none"
+              className="rounded-md border border-gray-300 bg-white px-3 py-1 text-sm text-gray-900 focus:border-blue-500 focus:outline-none"
             >
               <option value="live">Live</option>
-              {[...Array(18)].map((_, i) => (
-                <option key={i + 1} value={i + 1}>
-                  Week {i + 1}
+              {PLAYOFF_WEEKS.map((w) => (
+                <option key={w} value={w}>
+                  {WEEK_LABEL[w]}
                 </option>
               ))}
             </select>

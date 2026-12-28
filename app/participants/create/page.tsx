@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import { lusitana } from '@/app/ui/fonts';
 import { createParticipant } from '@/app/lib/participant-actions';
-import HomeButton from '@/app/ui/home-button';
 import { useState } from 'react';
 
 export default function CreateParticipantPage() {
@@ -29,13 +28,12 @@ export default function CreateParticipantPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col p-6">
-      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-32">
+    <main className="flex flex-col p-6">
+      <div className="flex shrink-0 items-end">
         <div className="flex items-center justify-between w-full">
-          <h1 className={`${lusitana.className} text-white text-3xl md:text-4xl`}>
+          <h1 className={`${lusitana.className} text-2xl text-gray-900 dark:text-white md:text-3xl`}>
             Add New Participant
           </h1>
-          <HomeButton />
         </div>
       </div>
 

@@ -5,9 +5,10 @@ import Link from 'next/link';
 import { notFound, useParams } from 'next/navigation';
 import { lusitana } from '@/app/ui/fonts';
 import { getParticipantById, getRosterWithScores } from '@/app/lib/actions';
-import HomeButton from '@/app/ui/home-button';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import { isAdmin } from '@/app/lib/auth-utils';
+import { getTeamInLeague } from '@/app/lib/league-actions';
+import TeamName from '@/app/ui/team-name';
 
 type Participant = {
   id: number;
@@ -24,6 +25,9 @@ type RosterEntry = {
   totalPoints: number;
 };
 
+/** Points to two decimals, trailing zeros dropped (sums of floats otherwise show 36.800000000000004). */
+const fmt = (n: number | undefined) => String(Math.round((n ?? 0) * 100) / 100);
+
 export default function RosterPage() {
   const params = useParams();
   const { user } = useUser();
@@ -33,6 +37,8 @@ export default function RosterPage() {
   const [participant, setParticipant] = useState<Participant | null>(null);
   const [rosterWithScores, setRosterWithScores] = useState<RosterEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [leagueId, setLeagueId] = useState<number | null>(null);
+  const [leagueTeam, setLeagueTeam] = useState<Awaited<ReturnType<typeof getTeamInLeague>>>(null);
 
   useEffect(() => {
     if (isNaN(id)) {
@@ -48,6 +54,10 @@ export default function RosterPage() {
 
       const leagueParam = parseInt(new URLSearchParams(window.location.search).get('league') ?? '');
       const rosterData = await getRosterWithScores(id, Number.isNaN(leagueParam) ? undefined : leagueParam);
+      if (!Number.isNaN(leagueParam)) {
+        setLeagueId(leagueParam);
+        setLeagueTeam(await getTeamInLeague(leagueParam, id));
+      }
       
       setParticipant(participantData);
       setRosterWithScores(rosterData);
@@ -59,7 +69,7 @@ export default function RosterPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen flex-col p-6">
+      <main className="flex flex-col p-6">
         <div className="flex justify-center items-center h-screen">
           <div className="text-gray-600">Loading...</div>
         </div>
@@ -72,12 +82,26 @@ export default function RosterPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col p-6">
-      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-32">
+    <main className="flex flex-col p-6">
+      <div className="flex shrink-0 items-end">
         <div className="flex items-center justify-between w-full">
-          <h1 className={`${lusitana.className} text-white text-3xl md:text-4xl`}>
-            {participant.name}&apos;s Roster
-          </h1>
+          {leagueId && leagueTeam ? (
+            <div>
+              <Link href={`/leagues/${leagueId}`} className="text-sm text-blue-600">← {leagueTeam.leagueName}</Link>
+              <TeamName
+                leagueId={leagueId}
+                participantId={id}
+                name={leagueTeam.name}
+                canRename={leagueTeam.canRename}
+                onRenamed={(name) => setLeagueTeam({ ...leagueTeam, name })}
+              />
+              {leagueTeam.name !== leagueTeam.ownerName && <p className="text-sm text-gray-500 dark:text-gray-400">{leagueTeam.ownerName}</p>}
+            </div>
+          ) : (
+            <h1 className={`${lusitana.className} text-2xl text-gray-900 dark:text-white md:text-3xl`}>
+              {participant.name}&apos;s Roster
+            </h1>
+          )}
           <div className="flex gap-2">
             {user && isAdmin(user) && (
               <Link
@@ -87,7 +111,6 @@ export default function RosterPage() {
                 Add Player
               </Link>
             )}
-            <HomeButton />
           </div>
         </div>
       </div>
@@ -140,19 +163,19 @@ export default function RosterPage() {
                       {entry.team || '-'}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-center">
-                      {entry.weeklyScores[1] || 0}
+                      {fmt(entry.weeklyScores[1])}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-center">
-                      {entry.weeklyScores[2] || 0}
+                      {fmt(entry.weeklyScores[2])}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-center">
-                      {entry.weeklyScores[3] || 0}
+                      {fmt(entry.weeklyScores[3])}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-center">
-                      {entry.weeklyScores[5] || 0}
+                      {fmt(entry.weeklyScores[5])}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-right font-bold">
-                      {entry.totalPoints}
+                      {fmt(entry.totalPoints)}
                     </td>
                   </tr>
                 ))}
@@ -185,24 +208,24 @@ export default function RosterPage() {
                   <div className="grid grid-cols-4 gap-2 text-center mb-2">
                     <div>
                       <p className="text-xs text-gray-500 dark:text-gray-400">Week 1</p>
-                      <p className="font-medium text-gray-900 dark:text-white">{entry.weeklyScores[1] || 0}</p>
+                      <p className="font-medium text-gray-900 dark:text-white">{fmt(entry.weeklyScores[1])}</p>
                     </div>
                     <div>
                       <p className="text-xs text-gray-500 dark:text-gray-400">Week 2</p>
-                      <p className="font-medium text-gray-900 dark:text-white">{entry.weeklyScores[2] || 0}</p>
+                      <p className="font-medium text-gray-900 dark:text-white">{fmt(entry.weeklyScores[2])}</p>
                     </div>
                     <div>
                       <p className="text-xs text-gray-500 dark:text-gray-400">Week 3</p>
-                      <p className="font-medium text-gray-900 dark:text-white">{entry.weeklyScores[3] || 0}</p>
+                      <p className="font-medium text-gray-900 dark:text-white">{fmt(entry.weeklyScores[3])}</p>
                     </div>
                     <div>
                       <p className="text-xs text-gray-500 dark:text-gray-400">Week 5 (SB)</p>
-                      <p className="font-medium text-gray-900 dark:text-white">{entry.weeklyScores[5] || 0}</p>
+                      <p className="font-medium text-gray-900 dark:text-white">{fmt(entry.weeklyScores[5])}</p>
                     </div>
                   </div>
                   <div className="border-t dark:border-gray-600 pt-2 text-right">
                     <span className="text-sm text-gray-500 dark:text-gray-400">Total: </span>
-                    <span className="font-bold text-lg text-gray-900 dark:text-white">{entry.totalPoints}</span>
+                    <span className="font-bold text-lg text-gray-900 dark:text-white">{fmt(entry.totalPoints)}</span>
                   </div>
                 </div>
               ))}

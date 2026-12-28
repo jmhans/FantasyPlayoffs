@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import { lusitana } from '@/app/ui/fonts';
-import HomeButton from '@/app/ui/home-button';
 import { 
   setTeamEligibility, 
   setAllPlayersEligibility, 
@@ -123,14 +122,13 @@ export default function EligibilityAdminPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col p-6 bg-white dark:bg-gray-900">
-      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 dark:bg-blue-600 p-4 md:h-32">
+    <main className="flex flex-col p-6 bg-white dark:bg-gray-900">
+      <div className="flex shrink-0 items-end">
         <div className="flex items-center justify-between w-full">
-          <h1 className={`${lusitana.className} text-white text-2xl md:text-4xl`}>
+          <h1 className={`${lusitana.className} text-2xl text-gray-900 dark:text-white md:text-3xl`}>
             <span className="md:hidden">Eligibility</span>
             <span className="hidden md:inline">Draft Eligibility Management</span>
           </h1>
-          <HomeButton />
         </div>
       </div>
 

@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import { lusitana } from '@/app/ui/fonts';
 import { isAdmin } from '@/app/lib/auth-utils';
-import HomeButton from '@/app/ui/home-button';
 
 export default function AdminPage() {
   const { user, isLoading } = useUser();
@@ -12,7 +11,7 @@ export default function AdminPage() {
 
   if (isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center">
+      <main className="flex items-center justify-center">
         <p className="text-gray-600">Loading...</p>
       </main>
     );
@@ -20,13 +19,12 @@ export default function AdminPage() {
 
   if (!user || !userIsAdmin) {
     return (
-      <main className="flex min-h-screen flex-col p-6">
-        <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-32">
+      <main className="flex flex-col p-6">
+        <div className="flex shrink-0 items-end">
           <div className="flex items-center justify-between w-full">
-            <h1 className={`${lusitana.className} text-white text-3xl md:text-4xl`}>
+            <h1 className={`${lusitana.className} text-2xl text-gray-900 dark:text-white md:text-3xl`}>
               Admin Dashboard
             </h1>
-            <HomeButton />
           </div>
         </div>
 
@@ -39,14 +37,13 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col p-6">
-      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-32">
+    <main className="flex flex-col p-6">
+      <div className="flex shrink-0 items-end">
         <div className="flex items-center justify-between w-full">
-          <h1 className={`${lusitana.className} text-white text-2xl md:text-4xl`}>
+          <h1 className={`${lusitana.className} text-2xl text-gray-900 dark:text-white md:text-3xl`}>
             <span className="md:hidden">Admin</span>
             <span className="hidden md:inline">Admin Dashboard</span>
           </h1>
-          <HomeButton />
         </div>
       </div>
 
@@ -97,7 +94,7 @@ export default function AdminPage() {
 
         {/* Draft Management Card */}
         <Link
-          href="/leagues"
+          href="/"
           className="group rounded-lg border border-gray-200 bg-white p-6 shadow-sm transition-all hover:border-blue-500 hover:shadow-md"
         >
           <div className="flex items-center gap-4">
@@ -112,6 +109,28 @@ export default function AdminPage() {
               </h2>
               <p className="text-sm text-gray-500">
                 Create leagues, run drafts
+              </p>
+            </div>
+          </div>
+        </Link>
+
+        {/* Add Participant Card */}
+        <Link
+          href="/participants/create"
+          className="group rounded-lg border border-gray-200 bg-white p-6 shadow-sm transition-all hover:border-blue-500 hover:shadow-md"
+        >
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-green-100 text-green-600 group-hover:bg-green-600 group-hover:text-white transition-colors">
+              <svg className="h-6 w-6" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" stroke="currentColor">
+                <path d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path>
+              </svg>
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900 group-hover:text-green-600">
+                Add Participant
+              </h2>
+              <p className="text-sm text-gray-500">
+                Create a participant record
               </p>
             </div>
           </div>

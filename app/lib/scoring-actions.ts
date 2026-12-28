@@ -44,7 +44,7 @@ interface ESPNGame {
 /**
  * Fetch all active roster players from our database for a specific season
  */
-async function getActiveRosterPlayers(seasonYear: number) {
+async function getActiveRosterPlayers(seasonYear: number, leagueId?: number) {
   try {
     const activeRosters = await db
       .select({
@@ -58,7 +58,7 @@ async function getActiveRosterPlayers(seasonYear: number) {
       .from(rosterEntries)
       .innerJoin(players, eq(rosterEntries.playerId, players.id))
       .innerJoin(seasons, eq(rosterEntries.seasonId, seasons.id))
-      .where(and(
+      .where(leagueId ? eq(seasons.leagueId, leagueId) : and(
         eq(seasons.year, seasonYear),
         eq(seasons.isActive, true)
       ));
@@ -245,10 +245,10 @@ async function getStoredWeeklyActuals(seasonYear: number, week: number) {
  * Main function to fetch live stats for all rostered players
  * Can fetch from live ESPN API or from stored weeklyActuals
  */
-export async function getLivePlayerStats(seasonYear: number, week?: number): Promise<PlayerStats[]> {
+export async function getLivePlayerStats(seasonYear: number, week?: number, leagueId?: number): Promise<PlayerStats[]> {
   try {
     // Get all players on rosters
-    const rosterPlayers = await getActiveRosterPlayers(seasonYear);
+    const rosterPlayers = await getActiveRosterPlayers(seasonYear, leagueId);
     
     if (rosterPlayers.length === 0) {
       return [];

@@ -40,7 +40,7 @@ export default function NewLeaguePage() {
     return (
       <main className="p-6">
         <p className="rounded-md bg-red-50 p-4 text-red-800">Only site admins can create leagues.</p>
-        <Link href="/leagues" className="mt-4 inline-block text-blue-600">← Leagues</Link>
+        <Link href="/" className="mt-4 inline-block text-blue-600">← Leagues</Link>
       </main>
     );
   }
@@ -59,8 +59,8 @@ export default function NewLeaguePage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col p-6 bg-white dark:bg-gray-900">
-      <Link href="/leagues" className="text-sm text-blue-600">← Leagues</Link>
+    <main className="flex flex-col p-6 bg-white dark:bg-gray-900">
+      <Link href="/" className="text-sm text-blue-600">← Leagues</Link>
       <h1 className={`${lusitana.className} mt-2 text-3xl dark:text-white`}>New league</h1>
 
       <form onSubmit={submit} className="mt-6 max-w-2xl space-y-6">

@@ -49,7 +49,7 @@ export async function getLineup(leagueId: number, participantId?: number, week?:
 
   return {
     league: { id: league.id, name: league.name, status: league.status },
-    team: { participantId: team.participantId, name: team.teamName || team.name, eliminatedWeek: team.eliminatedWeek },
+    team: { participantId: team.participantId, name: team.teamName || team.name, eliminatedWeek: team.eliminatedWeek, canRename: isOwner || canManage },
     teams: teams.map((t) => ({ participantId: t.participantId, name: t.teamName || t.name, eliminatedWeek: t.eliminatedWeek })),
     weeks: PLAYOFF_WEEKS.map((w) => ({ week: w, label: WEEK_LABEL[w] })),
     week: shownWeek,

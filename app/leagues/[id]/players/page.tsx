@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { lusitana } from '@/app/ui/fonts';
-import UserDisplay from '@/app/ui/user-display';
 import { addFreeAgentPlayer, dropRosterPlayer, getMyClaimResults, getPlayerMarket, placeWaiverClaim, withdrawWaiverClaim } from '@/app/lib/waiver-actions';
 
 type Market = Exclude<Awaited<ReturnType<typeof getPlayerMarket>>, { error: string }>;
@@ -71,7 +70,7 @@ export default function PlayersPage() {
   const canMove = !!me?.alive && data.league.status === 'in_season';
 
   return (
-    <main className="flex min-h-screen flex-col p-6 bg-white dark:bg-gray-900">
+    <main className="flex flex-col p-6 bg-white dark:bg-gray-900">
       <div className="flex items-start justify-between gap-2">
         <div>
           <Link href={`/leagues/${leagueId}`} className="text-sm text-blue-600">← {data.league.name}</Link>
@@ -83,7 +82,6 @@ export default function PlayersPage() {
             </p>
           )}
         </div>
-        <UserDisplay />
       </div>
 
       {error && <p className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800">{error}</p>}
