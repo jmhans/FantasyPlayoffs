@@ -114,6 +114,28 @@ export default function AdminPage() {
           </div>
         </Link>
 
+        {/* Add Participant Card */}
+        <Link
+          href="/participants/create"
+          className="group rounded-lg border border-gray-200 bg-white p-6 shadow-sm transition-all hover:border-blue-500 hover:shadow-md"
+        >
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-green-100 text-green-600 group-hover:bg-green-600 group-hover:text-white transition-colors">
+              <svg className="h-6 w-6" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" stroke="currentColor">
+                <path d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path>
+              </svg>
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900 group-hover:text-green-600">
+                Add Participant
+              </h2>
+              <p className="text-sm text-gray-500">
+                Create a participant record
+              </p>
+            </div>
+          </div>
+        </Link>
+
         {/* Sync Projections Card */}
         <Link
           href="/admin/sync-projections"

@@ -74,12 +74,6 @@ export default function LineupPage() {
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <select aria-label="Team" className={`${select} w-auto`} value={data.team.participantId}
-          onChange={(e) => load(parseInt(e.target.value), data.week)}>
-          {data.teams.map((t) => (
-            <option key={t.participantId} value={t.participantId}>{t.name}{t.eliminatedWeek ? ' (out)' : ''}</option>
-          ))}
-        </select>
         <select aria-label="Week" className={`${select} w-auto`} value={data.week}
           onChange={(e) => load(data.team.participantId, parseInt(e.target.value))}>
           {data.weeks.map((w) => (

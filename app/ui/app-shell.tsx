@@ -79,12 +79,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     ...(leagueId ? [{ href: `/leagues/${leagueId}`, label: 'League home' }] : []),
     { href: withLeague('/standings'), label: 'Standings' },
     { href: withLeague('/draft'), label: 'Draft' },
+    { href: withLeague('/scores'), label: 'Live Scores' },
   ];
-  const general: NavItem[] = [{ href: '/scores', label: 'Live Scores' }];
   const leagueName = league?.id === leagueId ? league.name : undefined;
   const myTeams = league?.id === leagueId ? league.teams : [];
   const more: NavItem[] = [];
-  if (user) more.push({ href: '/participants/create', label: 'Add Participant' });
   if (user && isAdmin(user)) more.push({ href: '/admin', label: 'Admin' });
 
   const isActive = (href: string) => {
@@ -174,7 +173,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </>
           )}
         </div>
-        <div className="mt-3 space-y-1 border-t border-gray-200 pt-3 dark:border-gray-800">{general.map(link)}</div>
         {more.length > 0 && (
           <>
             {section('More')}
